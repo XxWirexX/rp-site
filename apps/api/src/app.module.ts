@@ -4,6 +4,8 @@ import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
 import { UsersModule } from './users/users.module.js';
+import { UniversesModule } from './universes/universes.module.js';
+import { CharactersModule } from './characters/characters.module.js';
 
 /**
  * Module racine. Chaque fonctionnalité de Kataru (personnages, scènes,
@@ -16,6 +18,8 @@ import { UsersModule } from './users/users.module.js';
     HealthModule,
     UsersModule,
     AuthModule,
+    UniversesModule,
+    CharactersModule,
   ],
 })
 export class AppModule {}

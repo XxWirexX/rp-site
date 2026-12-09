@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { fetchMe } from './auth/api';
 import { AuthPanel } from './auth/AuthPanel';
-import { ProfilePanel } from './auth/ProfilePanel';
+import { Shell } from './universe/Shell';
 
 /** Lit puis retire de l'URL le résultat du retour Discord (?auth=ok ou ?auth_error=…). */
 function useDiscordReturn() {
@@ -29,10 +29,10 @@ export function App() {
   const discordError = useDiscordReturn();
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-6 p-8">
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 pt-10 sm:p-8 sm:pt-16">
       <h1 className="text-5xl font-bold tracking-tight">Kataru</h1>
       <p className="text-stone-400">La plateforme de RP textuel, pour tous les univers.</p>
-      {me.data ? <ProfilePanel me={me.data} /> : me.isSuccess && <AuthPanel discordError={discordError} />}
+      {me.data ? <Shell me={me.data} /> : me.isSuccess && <AuthPanel discordError={discordError} />}
       <section className="rounded-lg border border-stone-800 p-4 text-sm">
         <h2 className="mb-2 font-semibold">État du serveur</h2>
         {health.isPending && <p>Connexion à l'API…</p>}
