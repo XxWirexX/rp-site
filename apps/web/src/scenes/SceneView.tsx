@@ -6,22 +6,8 @@ import { fetchCharacters } from '../universe/api';
 import { fetchPosts, fetchScene, inviteToScene, removeFromScene, updateScene, type Channel } from './api';
 import { Composer } from './Composer';
 import { PostItem } from './PostItem';
-
-/** Remplace ou ajoute un post dans le cache des pages (la page 0 est la plus récente). */
-export function upsertPost(data: InfiniteData<PostPage, string | undefined> | undefined, post: Post) {
-  if (!data) return data;
-  let found = false;
-  const pages = data.pages.map((page) => ({
-    ...page,
-    posts: page.posts.map((p) => {
-      if (p.id !== post.id) return p;
-      found = true;
-      return post;
-    }),
-  }));
-  if (!found && pages[0]) pages[0] = { ...pages[0], posts: [...pages[0].posts, post] };
-  return { ...data, pages };
-}
+import { upsertPost } from './posts-cache';
+import { useSceneRealtime, type Typist } from '../realtime/useSceneRealtime';
 
 function PostList({ sceneId, channel }: { sceneId: string; channel: Channel }) {
   const queryClient = useQueryClient();
@@ -54,6 +40,17 @@ function PostList({ sceneId, channel }: { sceneId: string; channel: Channel }) {
         ))}
       </ol>
     </div>
+  );
+}
+
+/** « Naruto est en train d'écrire… » (le nom du perso dans le récit, du joueur dans les coulisses). */
+function TypingLine({ typists }: { typists: Typist[] }) {
+  const names = typists.map((t) => t.characterName ?? t.user.displayName);
+  return (
+    <p className="h-5 text-sm italic text-stone-500" aria-live="polite">
+      {names.length === 1 && `${names[0]} est en train d’écrire…`}
+      {names.length > 1 && `${names.slice(0, -1).join(', ')} et ${names.at(-1)} sont en train d’écrire…`}
+    </p>
   );
 }
 
@@ -101,6 +98,7 @@ export function SceneView({
   playable,
   activeId,
   meId,
+  isStaff,
   onBack,
 }: {
   sceneId: string;
@@ -108,11 +106,13 @@ export function SceneView({
   playable: Character[];
   activeId: string | null;
   meId: string;
+  isStaff: boolean;
   onBack: () => void;
 }) {
   const queryClient = useQueryClient();
   const scene = useQuery({ queryKey: ['scene', sceneId], queryFn: () => fetchScene(sceneId) });
   const [channel, setChannel] = useState<Channel>('story');
+  const live = useSceneRealtime(sceneId, meId, isStaff);
   const leave = useMutation({
     mutationFn: (characterId: string) => removeFromScene(sceneId, characterId),
     // Après avoir quitté une scène privée, elle n'est plus lisible : la requête échoue et on affiche « Retour ».
@@ -176,6 +176,12 @@ export function SceneView({
           ))}
           {s.participants.length === 0 && <span className="text-sm text-stone-500">Aucun participant pour l’instant.</span>}
         </div>
+        <p className="text-xs text-stone-500">
+          <span className={live.connected ? 'text-emerald-400' : 'text-stone-600'} title={live.connected ? 'En direct' : 'Hors ligne : reconnexion…'}>
+            ●
+          </span>{' '}
+          {live.viewers.length > 0 ? `Ici en ce moment : ${live.viewers.map((v) => v.displayName).join(', ')}` : live.connected ? '' : 'Reconnexion au direct…'}
+        </p>
         {s.canManage && <ManageScene sceneId={s.id} participants={s.participants.map((p) => p.id)} status={s.status} visibility={s.visibility} />}
       </header>
 
@@ -197,6 +203,7 @@ export function SceneView({
       </nav>
 
       <PostList key={channel} sceneId={s.id} channel={channel} />
+      <TypingLine typists={live.typists.filter((t) => t.channel === channel)} />
       <Composer key={`${s.id}:${channel}`} sceneId={s.id} channel={channel} playable={playable} activeId={activeId} disabled={disabled} onPosted={onPosted} />
     </section>
   );

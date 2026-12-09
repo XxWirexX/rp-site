@@ -21,5 +21,7 @@ import { SessionsService } from './sessions.service.js';
   imports: [UsersModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }])],
   controllers: [AuthController],
   providers: [AuthService, SessionsService, DiscordService, { provide: APP_GUARD, useClass: AuthGuard }],
+  // Le temps réel (ScenesGateway) vérifie lui-même le cookie de session à la connexion.
+  exports: [SessionsService],
 })
 export class AuthModule {}

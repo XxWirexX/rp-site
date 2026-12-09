@@ -2,6 +2,7 @@ import { parseDice, type Character, type CreatePostInput, type Post } from '@kat
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { inputClass } from '../auth/Field';
+import { signalTyping } from '../realtime/useSceneRealtime';
 import { createPost, type Channel } from './api';
 import { FORMAT_HELP } from './RichText';
 
@@ -97,7 +98,10 @@ export function Composer({
       <textarea
         rows={4}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (e.target.value.trim() && !readRoll(e.target.value)) signalTyping(sceneId, channel, channel === 'story' ? characterId || null : null);
+        }}
         onKeyDown={onKeyDown}
         placeholder={channel === 'story' ? 'Écris ton post…' : 'Message hors RP pour les autres joueurs…'}
         className={inputClass}

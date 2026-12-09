@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, count, desc, eq, exists, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { sceneParticipants, scenePosts, scenes, type Database, type SceneRow } from '@kataru/db';
 import { hasRole, type Scene, type UpdateSceneInput } from '@kataru/shared';
@@ -8,6 +9,7 @@ import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import type { CreateSceneBody } from './scenes.controller.js';
 import { LocationsService } from './locations.service.js';
+import { SceneEvents } from './scene-events.js';
 
 /**
  * Les scènes : qui peut les voir, les créer, les gérer, et qui y participe.
@@ -23,6 +25,7 @@ export class ScenesService {
     private readonly locations: LocationsService,
     private readonly characters: CharactersService,
     private readonly users: UsersService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async list(ctx: UniverseContext, filter: { locationId?: string; status?: 'ongoing' | 'ended' }): Promise<Scene[]> {
@@ -100,6 +103,8 @@ export class ScenesService {
       .update(scenes)
       .set({ ...body, updatedAt: new Date() })
       .where(eq(scenes.id, id));
+    this.events.emit(SceneEvents.updated, { sceneId: id });
+    if (body.visibility === 'private' && row.visibility === 'open') this.events.emit(SceneEvents.accessChanged, { sceneId: id });
     return this.get(ctx, id);
   }
 
@@ -110,6 +115,7 @@ export class ScenesService {
       .insert(sceneParticipants)
       .values({ sceneId: id, characterId: c.id, userId: c.ownerId })
       .onConflictDoNothing();
+    this.events.emit(SceneEvents.updated, { sceneId: id });
     return this.get(ctx, id);
   }
 
@@ -126,6 +132,8 @@ export class ScenesService {
     await this.db
       .delete(sceneParticipants)
       .where(and(eq(sceneParticipants.sceneId, id), eq(sceneParticipants.characterId, characterId)));
+    this.events.emit(SceneEvents.updated, { sceneId: id });
+    if (row.visibility === 'private') this.events.emit(SceneEvents.accessChanged, { sceneId: id });
   }
 
   // ── Utilisé par PostsService (et bientôt par le temps réel) ───────────────

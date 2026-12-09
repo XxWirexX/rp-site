@@ -1,3 +1,4 @@
+import type { LocationPresence } from '@kataru/shared';
 import {
   locationListSchema,
   locationSchema,
@@ -23,6 +24,7 @@ export const createLocation = async (input: CreateLocationInput) =>
   locationSchema.parse(await request('/locations', json('POST', input)));
 export const updateLocation = async (id: string, input: UpdateLocationInput) =>
   locationSchema.parse(await request(`/locations/${id}`, json('PATCH', input)));
+export const fetchLocationPresence = async () => (await request('/locations/presence')) as LocationPresence;
 export const deleteLocation = (id: string) => request(`/locations/${id}`, { method: 'DELETE' });
 
 // ── Scènes ───────────────────────────────────────────────────────────────────
