@@ -3,13 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "files": ["dist", "migrations"],
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:migrate:prod": "node dist/migrate.js"
   },
   "dependencies": { "drizzle-orm": "^0.45.4", "pg": "^8.23.1" },
   "devDependencies": { "@types/pg": "^8.23.1", "dotenv": "^18.0.10", "drizzle-kit": "^0.31.11", "typescript": "~6.0.3" }

@@ -68,7 +68,7 @@ Chaque push sur `main` déploie automatiquement sur le VPS (https://kataru.wirer
 | `web` (conteneur `kataru`, port 80) | nginx : sert le front et relaie `/api` et `/socket.io` vers l'API. Seul conteneur exposé à Traefik |
 | `api` | NestJS, port 3000, privé |
 | `db` | Postgres 17, privé, données dans le volume `db_data` |
-| `migrate` | applique les migrations Drizzle avant chaque redémarrage |
+| `migrate` | applique les migrations (`packages/db/src/migrate.ts`) avant chaque redémarrage, avec l'image de l'API |
 
 Mot de passe de la base : `POSTGRES_PASSWORD` dans le `.env` du serveur (`~/projects/kataru/.env`).
 
