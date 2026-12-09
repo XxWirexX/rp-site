@@ -1,14 +1,78 @@
+# Production sur le VPS : ~/infra/deploy/deploy.sh kataru lance
+#   docker compose build, puis le service "migrate", puis docker compose up -d.
+# Traefik envoie https://kataru.wireredblue.xyz vers le conteneur "kataru" (port 80).
+# Seul ce conteneur est sur le réseau "proxy" ; la base et l'API restent privées.
+# Pour le dev local, voir compose.dev.yml (pnpm db:up).
+
+x-database-url: &database-url postgres://kataru:${POSTGRES_PASSWORD:-kataru}@db:5432/kataru
+
 services:
-  postgres:
-    image: postgres:17
+  db:
+    image: postgres:17-alpine
+    container_name: kataru_db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: kataru
-      POSTGRES_PASSWORD: kataru
       POSTGRES_DB: kataru
-    ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
-  redis:
-    image: redis:7
-    ports: ["6379:6379"]
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kataru}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    # Pas de "ports" : la base n'est joignable que depuis ce projet
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kataru -d kataru"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      target: api
+    container_name: kataru_api
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: *database-url
+      API_PORT: "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      target: web
+    container_name: kataru
+    restart: unless-stopped
+    depends_on:
+      - api
+    networks:
+      - proxy
+      - default
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles:
+      - tools
+
 volumes:
-  pgdata:
+  db_data:
+
+networks:
+  proxy:
+    external: true

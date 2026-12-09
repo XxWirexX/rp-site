@@ -22,7 +22,7 @@ Prérequis : Node 22+, pnpm (`corepack enable`), Docker.
 ```bash
 pnpm install
 cp .env.example .env
-pnpm db:up        # démarre Postgres et Redis dans Docker
+pnpm db:up        # démarre Postgres et Redis dans Docker (compose.dev.yml)
 pnpm db:migrate   # crée les tables
 pnpm dev          # lance api (port 3000) et web (port 5173)
 ```
@@ -39,6 +39,28 @@ Ouvre http://localhost:5173 : la page affiche l'état de l'API et de la base.
 | `pnpm db:generate` | Générer une migration après avoir modifié `packages/db/src/schema` |
 | `pnpm db:migrate` | Appliquer les migrations |
 | `pnpm db:down` | Arrêter Postgres et Redis |
+
+## Déploiement
+
+Chaque push sur `main` déploie automatiquement sur le VPS (https://kataru.wireredblue.xyz) :
+
+1. `.github/workflows/deploy.yml` se connecte au serveur en SSH (secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`).
+2. Le serveur lance `~/infra/deploy/deploy.sh kataru` : `git pull`, `docker compose build`,
+   les migrations (service `migrate`), puis `docker compose up -d`.
+
+`docker-compose.yml` décrit la production, `Dockerfile` construit les images :
+
+| Service | Rôle |
+|---|---|
+| `web` (conteneur `kataru`, port 80) | nginx : sert le front et relaie `/api` et `/socket.io` vers l'API. Seul conteneur exposé à Traefik |
+| `api` | NestJS, port 3000, privé |
+| `db` | Postgres 17, privé, données dans le volume `db_data` |
+| `migrate` | applique les migrations Drizzle avant chaque redémarrage |
+
+Mot de passe de la base : `POSTGRES_PASSWORD` dans le `.env` du serveur (`~/projects/kataru/.env`).
+
+Tester la prod en local : `docker network create proxy` une fois, puis
+`docker compose build && docker compose run --rm migrate && docker compose up -d`.
 
 ## NestJS en 2 minutes
 

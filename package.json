@@ -8,8 +8,8 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "db:up": "docker compose up -d",
-    "db:down": "docker compose down",
+    "db:up": "docker compose -f compose.dev.yml up -d",
+    "db:down": "docker compose -f compose.dev.yml down",
     "db:generate": "pnpm --filter @kataru/db db:generate",
     "db:migrate": "pnpm --filter @kataru/db db:migrate"
   },
