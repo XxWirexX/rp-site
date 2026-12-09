@@ -27,7 +27,20 @@ pnpm db:migrate   # crée les tables
 pnpm dev          # lance api (port 3000) et web (port 5173)
 ```
 
-Ouvre http://localhost:5173 : la page affiche l'état de l'API et de la base.
+Ouvre http://localhost:5173 : la page affiche l'état de l'API et de la base, et permet de créer un compte.
+
+### Activer la connexion Discord (facultatif)
+
+1. Crée une application sur https://discord.com/developers/applications.
+2. Onglet **OAuth2** : copie le *Client ID* et le *Client Secret* dans `.env` (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`).
+3. Toujours dans OAuth2, ajoute la redirection `http://localhost:5173/api/auth/discord/callback`.
+4. Relance l'API : le bouton « Continuer avec Discord » apparaît.
+
+Sans ces deux valeurs, tout marche sauf Discord (le bouton est masqué).
+
+En production, mets `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et
+`DISCORD_REDIRECT_URI=https://kataru.wireredblue.xyz/api/auth/discord/callback` dans le `.env`
+du serveur, et ajoute cette même URL dans l'application Discord.
 
 ## Commandes utiles
 
@@ -70,5 +83,12 @@ Le module `apps/api/src/health` sert d'exemple à recopier pour chaque nouvelle 
 - **Contrôleur** (`health.controller.ts`) : les routes HTTP (`@Get()`, `@Post()`…). Il ne contient pas de logique, il appelle un service.
 - **Service** (`health.service.ts`) : la logique métier. Marqué `@Injectable()`, il est créé par Nest et **injecté** dans le constructeur de ceux qui en ont besoin.
 - **Injection de dépendances** : on ne fait jamais `new HealthService()`. On le demande dans un constructeur et Nest le fournit. C'est comme ça que la base de données arrive dans les services (`@Inject(DATABASE) db: Database`).
+
+Le module `auth` ajoute quatre notions de plus :
+
+- **exports / imports entre modules** : `UsersModule` exporte `UsersService`, `AuthModule` importe `UsersModule` et peut donc s'en servir.
+- **Guard** (`auth/auth.guard.ts`) : s'exécute avant chaque route et décide si la requête passe. Il est global : **toute route exige d'être connecté**, sauf celles marquées `@Public()`.
+- **Pipe** (`common/zod-validation.pipe.ts`) : valide le corps d'une requête avec un schéma Zod de `@kataru/shared` avant qu'il arrive au contrôleur (400 sinon).
+- **Décorateurs maison** : `@Public()` pose une étiquette lue par le guard, `@CurrentUser()` donne le joueur connecté dans un contrôleur.
 
 Ajouter une fonctionnalité = créer un dossier `src/<feature>/` avec son module, son contrôleur et son service, puis l'importer dans `AppModule`.
