@@ -1,0 +1,128 @@
+import type { Post } from '@kataru/shared';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { inputClass } from '../auth/Field';
+import { CharacterAvatar } from '../characters/CharacterAvatar';
+import { deletePost, fetchRevisions, updatePost } from './api';
+import { RichText } from './RichText';
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString('fr', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function Revisions({ post }: { post: Post }) {
+  const revisions = useQuery({ queryKey: ['revisions', post.id], queryFn: () => fetchRevisions(post.sceneId, post.id) });
+  return (
+    <div className="mt-2 space-y-2 rounded border border-stone-800 p-2 text-sm">
+      <p className="text-xs uppercase tracking-wide text-stone-500">Versions précédentes</p>
+      {revisions.data?.map((r, i) => (
+        <div key={i} className="border-l-2 border-stone-700 pl-2">
+          <p className="text-xs text-stone-500">remplacée le {when(r.replacedAt)}</p>
+          <p className="whitespace-pre-wrap text-stone-400">{r.body}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Un post : en jeu (avatar et nom du perso), jet de dés, ou message HRP. */
+export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(post.body);
+  const [history, setHistory] = useState(false);
+  const save = useMutation({
+    mutationFn: () => updatePost(post.sceneId, post.id, draft),
+    onSuccess: (p) => {
+      onChange(p);
+      setEditing(false);
+    },
+  });
+  const remove = useMutation({ mutationFn: () => deletePost(post.sceneId, post.id), onSuccess: onChange });
+
+  const who = post.character ?? null;
+  const name = who?.name ?? post.author?.displayName ?? 'Compte supprimé';
+  const meta = (
+    <span className="text-xs text-stone-500">
+      {post.kind !== 'ooc' && post.author && `@${post.author.username} · `}
+      {when(post.createdAt)}
+      {post.editedAt && (
+        <button onClick={() => setHistory(!history)} className="ml-1 underline decoration-dotted" title="Voir l’historique">
+          (modifié)
+        </button>
+      )}
+    </span>
+  );
+  const actions = !editing && (post.canEdit || post.canDelete) && (
+    <span className="ml-auto flex gap-2 text-xs text-stone-500 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+      {post.canEdit && (
+        <button onClick={() => { setDraft(post.body); setEditing(true); }} className="hover:text-stone-200">
+          Modifier
+        </button>
+      )}
+      {post.canDelete && (
+        <button onClick={() => window.confirm('Supprimer ce post ?') && remove.mutate()} className="hover:text-red-300">
+          Supprimer
+        </button>
+      )}
+    </span>
+  );
+
+  if (post.deleted) {
+    return <li className="px-3 py-1 text-sm italic text-stone-600">Post supprimé.</li>;
+  }
+
+  if (post.kind === 'roll' && post.roll) {
+    const { roll } = post;
+    return (
+      <li className="group flex items-center gap-3 rounded border border-stone-800 bg-stone-900/50 px-3 py-2 text-sm">
+        <span aria-hidden>🎲</span>
+        <span>
+          <span className="font-semibold" style={who?.color ? { color: who.color } : undefined}>{name}</span>
+          {post.body && <span className="text-stone-400"> · {post.body}</span>} : {roll.formula} → [{roll.rolls.join(', ')}]
+          {roll.modifier !== 0 && ` ${roll.modifier > 0 ? '+' : '−'} ${Math.abs(roll.modifier)}`} ={' '}
+          <strong className="text-lg text-amber-300">{roll.total}</strong>
+        </span>
+        {meta}
+        {actions}
+      </li>
+    );
+  }
+
+  return (
+    <li className="group flex gap-3 rounded px-3 py-2 hover:bg-stone-900/40">
+      {post.kind === 'ic' && who ? (
+        <CharacterAvatar character={who} size="h-10 w-10" />
+      ) : (
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-stone-800 text-xs text-stone-400">HRP</div>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="font-semibold" style={who?.color ? { color: who.color } : undefined}>
+            {post.kind === 'ic' && !who ? 'Perso supprimé' : name}
+          </span>
+          {meta}
+          {actions}
+        </div>
+        {editing ? (
+          <div className="mt-1 space-y-2">
+            <textarea rows={Math.min(12, draft.split('\n').length + 2)} value={draft} onChange={(e) => setDraft(e.target.value)} className={inputClass} />
+            {save.isError && <p className="text-sm text-red-400">{save.error.message}</p>}
+            <div className="flex gap-2 text-sm">
+              <button disabled={save.isPending || !draft.trim()} onClick={() => save.mutate()} className="rounded bg-amber-600 px-3 py-1 font-semibold text-stone-950 disabled:opacity-50">
+                Enregistrer
+              </button>
+              <button onClick={() => setEditing(false)} className="rounded border border-stone-700 px-3 py-1">
+                Annuler
+              </button>
+            </div>
+          </div>
+        ) : post.kind === 'ic' ? (
+          <RichText text={post.body} color={who?.color} />
+        ) : (
+          <p className="whitespace-pre-wrap break-words text-stone-300">{post.body}</p>
+        )}
+        {history && <Revisions post={post} />}
+        {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}
+      </div>
+    </li>
+  );
+}

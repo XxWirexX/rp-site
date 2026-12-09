@@ -21,5 +21,7 @@ import { RecruitmentService } from './recruitment.service.js';
   // passer avant le `:id` de CharactersController.
   controllers: [RecruitmentController, CharactersController],
   providers: [CharactersService, RecruitmentService],
+  // Les scènes ont besoin de savoir sous quel perso on peut écrire.
+  exports: [CharactersService],
 })
 export class CharactersModule {}

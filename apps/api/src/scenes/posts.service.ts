@@ -1,0 +1,188 @@
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
+import { and, asc, desc, eq, inArray, lt, or, type SQL } from 'drizzle-orm';
+import { scenePostRevisions, scenePosts, type Database, type DiceRollJson, type ScenePostRow } from '@kataru/db';
+import { parseDice, type Post, type PostPage, type PostRevision } from '@kataru/shared';
+import { DATABASE } from '../database/database.module.js';
+import { CharactersService } from '../characters/characters.service.js';
+import { UsersService } from '../users/users.service.js';
+import type { UniverseContext } from '../universes/universe-context.js';
+import type { CreatePostBody } from './posts.controller.js';
+import { ScenesService } from './scenes.service.js';
+
+/** Le récit (posts en jeu et jets de dés) ou les coulisses HRP. */
+export type Channel = 'story' | 'ooc';
+const KINDS: Record<Channel, Array<ScenePostRow['kind']>> = { story: ['ic', 'roll'], ooc: ['ooc'] };
+
+/**
+ * Les posts d'une scène : le fil persistant qui sert le RP asynchrone.
+ * Toute vérification d'accès passe par ScenesService.findReadable.
+ */
+@Injectable()
+export class PostsService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly scenes: ScenesService,
+    private readonly characters: CharactersService,
+    private readonly users: UsersService,
+  ) {}
+
+  /**
+   * Une page de posts, du plus ancien au plus récent. Sans `before`, ce sont
+   * les derniers posts ; avec `before` (id d'un post), ceux qui le précèdent.
+   * Pagination « par curseur » : stable même si de nouveaux posts arrivent.
+   */
+  async page(ctx: UniverseContext, sceneId: string, channel: Channel, before?: string, limit = 50): Promise<PostPage> {
+    await this.scenes.findReadable(ctx, sceneId);
+    let cursor: SQL | undefined;
+    if (before) {
+      const ref = await this.db.query.scenePosts.findFirst({
+        where: and(eq(scenePosts.id, before), eq(scenePosts.sceneId, sceneId)),
+      });
+      if (!ref) throw new BadRequestException('Curseur inconnu');
+      // (createdAt, id) < (ref.createdAt, ref.id) : départage deux posts de la même milliseconde.
+      cursor = or(
+        lt(scenePosts.createdAt, ref.createdAt),
+        and(eq(scenePosts.createdAt, ref.createdAt), lt(scenePosts.id, ref.id)),
+      );
+    }
+    const rows = await this.db
+      .select()
+      .from(scenePosts)
+      .where(and(eq(scenePosts.sceneId, sceneId), inArray(scenePosts.kind, KINDS[channel]), cursor))
+      .orderBy(desc(scenePosts.createdAt), desc(scenePosts.id))
+      .limit(limit + 1);
+    const hasMore = rows.length > limit;
+    const posts = await this.toDtos(ctx, rows.slice(0, limit).reverse());
+    return { posts, hasMore };
+  }
+
+  async create(ctx: UniverseContext, sceneId: string, body: CreatePostBody): Promise<Post> {
+    const scene = await this.scenes.findReadable(ctx, sceneId);
+    if (scene.status === 'ended' && body.kind !== 'ooc') {
+      throw new ConflictException('Cette scène est terminée : seules les coulisses restent ouvertes');
+    }
+
+    const characterId = body.kind === 'ooc' ? null : body.characterId;
+    if (characterId) {
+      const c = await this.characters.findPlayable(ctx, characterId);
+      // Scène privée : il faut déjà y être (avec n'importe lequel de ses persos).
+      if (scene.visibility === 'private' && !this.scenes.isStaff(ctx) && !(await this.scenes.isParticipant(sceneId, c.ownerId))) {
+        throw new ForbiddenException('Cette scène est privée : il faut y être invité');
+      }
+      await this.scenes.join(sceneId, c.id, c.ownerId);
+    } else if (body.kind === 'ic') {
+      throw new BadRequestException('Un post en jeu s’écrit en tant que perso');
+    }
+
+    const [row] = await this.db
+      .insert(scenePosts)
+      .values({
+        sceneId,
+        authorId: ctx.member.userId,
+        characterId,
+        kind: body.kind,
+        body: body.kind === 'roll' ? body.label : body.body,
+        roll: body.kind === 'roll' ? rollDice(body.formula) : null,
+      })
+      .returning();
+    if (body.kind !== 'ooc') await this.scenes.touch(sceneId, row!.createdAt);
+    const [dto] = await this.toDtos(ctx, [row!]);
+    return dto!;
+  }
+
+  /** Modifier son post. L'ancien texte part dans l'historique. */
+  async update(ctx: UniverseContext, sceneId: string, postId: string, text: string): Promise<Post> {
+    const post = await this.find(ctx, sceneId, postId);
+    if (post.authorId !== ctx.member.userId) throw new ForbiddenException('Ce post n’est pas le tien');
+    if (post.kind === 'roll') throw new BadRequestException('Un jet de dés ne se modifie pas');
+    if (post.deletedAt) throw new ConflictException('Ce post a été supprimé');
+    if (post.body === text) return (await this.toDtos(ctx, [post]))[0]!;
+
+    const row = await this.db.transaction(async (tx) => {
+      await tx.insert(scenePostRevisions).values({ postId, body: post.body });
+      const [updated] = await tx
+        .update(scenePosts)
+        .set({ body: text, editedAt: new Date() })
+        .where(eq(scenePosts.id, postId))
+        .returning();
+      return updated!;
+    });
+    return (await this.toDtos(ctx, [row]))[0]!;
+  }
+
+  /** Supprimer un post (son auteur ou le staff). Le texte reste en base pour la modération. */
+  async remove(ctx: UniverseContext, sceneId: string, postId: string): Promise<Post> {
+    const post = await this.find(ctx, sceneId, postId);
+    if (post.authorId !== ctx.member.userId && !this.scenes.isStaff(ctx)) {
+      throw new ForbiddenException('Ce post n’est pas le tien');
+    }
+    const [row] = await this.db
+      .update(scenePosts)
+      .set({ deletedAt: post.deletedAt ?? new Date() })
+      .where(eq(scenePosts.id, postId))
+      .returning();
+    return (await this.toDtos(ctx, [row!]))[0]!;
+  }
+
+  /** Versions précédentes d'un post : pour son auteur et le staff. */
+  async revisions(ctx: UniverseContext, sceneId: string, postId: string): Promise<PostRevision[]> {
+    const post = await this.find(ctx, sceneId, postId);
+    if (post.authorId !== ctx.member.userId && !this.scenes.isStaff(ctx)) {
+      throw new ForbiddenException('Historique réservé à l’auteur et au staff');
+    }
+    const rows = await this.db.query.scenePostRevisions.findMany({
+      where: eq(scenePostRevisions.postId, postId),
+      orderBy: asc(scenePostRevisions.replacedAt),
+    });
+    return rows.map((r) => ({ body: r.body, replacedAt: r.replacedAt.toISOString() }));
+  }
+
+  private async find(ctx: UniverseContext, sceneId: string, postId: string): Promise<ScenePostRow> {
+    await this.scenes.findReadable(ctx, sceneId);
+    const post = await this.db.query.scenePosts.findFirst({
+      where: and(eq(scenePosts.id, postId), eq(scenePosts.sceneId, sceneId)),
+    });
+    if (!post) throw new NotFoundException('Post introuvable');
+    return post;
+  }
+
+  async toDtos(ctx: UniverseContext, rows: ScenePostRow[]): Promise<Post[]> {
+    const [authors, briefs] = await Promise.all([
+      this.users.publicProfiles(rows.map((r) => r.authorId).filter((id): id is string => id !== null)),
+      this.characters.briefs(ctx.universe.id, rows.map((r) => r.characterId).filter((id): id is string => id !== null)),
+    ]);
+    const staff = this.scenes.isStaff(ctx);
+    return rows.map((r) => {
+      const mine = r.authorId === ctx.member.userId;
+      const deleted = r.deletedAt !== null;
+      return {
+        id: r.id,
+        sceneId: r.sceneId,
+        kind: r.kind,
+        body: deleted ? '' : r.body,
+        roll: deleted ? null : r.roll,
+        author: r.authorId ? (authors.get(r.authorId) ?? null) : null,
+        character: r.characterId ? (briefs.get(r.characterId) ?? null) : null,
+        createdAt: r.createdAt.toISOString(),
+        editedAt: r.editedAt?.toISOString() ?? null,
+        deleted,
+        canEdit: mine && !deleted && r.kind !== 'roll',
+        canDelete: (mine || staff) && !deleted,
+      };
+    });
+  }
+}
+
+/**
+ * Le tirage, fait ici et nulle part ailleurs : le joueur n'envoie que la
+ * formule, le résultat est enregistré tel quel et ne peut plus être modifié.
+ * `crypto.randomInt` est un vrai aléa cryptographique (pas Math.random).
+ */
+export function rollDice(formula: string): DiceRollJson {
+  const dice = parseDice(formula);
+  if (!dice) throw new BadRequestException('Formule de dés invalide');
+  const rolls = Array.from({ length: dice.count }, () => randomInt(1, dice.faces + 1));
+  const total = rolls.reduce((a, b) => a + b, 0) + dice.modifier;
+  return { formula: dice.text, rolls, modifier: dice.modifier, total };
+}

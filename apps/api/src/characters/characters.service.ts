@@ -7,6 +7,7 @@ import {
   isEditableDraft,
   publicSheet,
   type Character,
+  type CharacterBrief,
   type CharacterStatus,
   type SheetTemplate,
   type SheetValues,
@@ -243,6 +244,46 @@ export class CharactersService {
         updatedAt: r.updatedAt.toISOString(),
       };
     });
+  }
+
+  // ── Utilisé par les scènes ─────────────────────────────────────────────────
+
+  /**
+   * Un perso avec lequel ce joueur peut écrire maintenant : le sien, validé et actif.
+   * (Le staff passe aussi par ici : poster en narrateur/PNJ viendra avec le module staff.)
+   */
+  async findPlayable(ctx: UniverseContext, id: string): Promise<CharacterRow> {
+    const c = await this.find(ctx, id);
+    if (c.ownerId !== ctx.member.userId) throw new ForbiddenException('Ce perso ne t’appartient pas');
+    if (c.reviewStatus !== 'approved') throw new BadRequestException(`${c.name} n’est pas encore validé`);
+    if (c.status !== 'active') throw new BadRequestException(`${c.name} n’est pas actif`);
+    return c;
+  }
+
+  /** Un perso validé et actif de n'importe quel joueur (pour l'inviter dans une scène). */
+  async findInvitable(ctx: UniverseContext, id: string): Promise<CharacterRow> {
+    const c = await this.find(ctx, id);
+    if (c.reviewStatus !== 'approved' || c.status !== 'active') {
+      throw new BadRequestException(`${c.name} ne peut pas être invité (perso non validé ou inactif)`);
+    }
+    return c;
+  }
+
+  /** Nom, avatar et couleur de plusieurs persos, pour les afficher dans une scène. */
+  async briefs(universeId: string, ids: string[]): Promise<Map<string, CharacterBrief>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.db
+      .select({
+        id: characters.id,
+        name: characters.name,
+        avatarUrl: characters.avatarUrl,
+        color: characters.color,
+        ownerId: characters.ownerId,
+      })
+      .from(characters)
+      .where(and(eq(characters.universeId, universeId), inArray(characters.id, unique)));
+    return new Map(rows.map((r) => [r.id, r]));
   }
 
   // ── Interne ────────────────────────────────────────────────────────────────
