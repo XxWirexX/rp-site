@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { universeMembers, universes, type Database, type UniverseMember, type UniverseRow } from '@kataru/db';
 import {
   sheetTemplateSchema,
@@ -65,6 +65,23 @@ export class UniversesService {
       .returning();
     this.withAdmin.add(universeId);
     return promoted!;
+  }
+
+  /** La place d'un joueur dans l'univers, sans l'y inscrire. */
+  async getMember(universeId: string, userId: string): Promise<UniverseMember | undefined> {
+    return this.db.query.universeMembers.findFirst({
+      where: and(eq(universeMembers.universeId, universeId), eq(universeMembers.userId, userId)),
+    });
+  }
+
+  /** Les rôles de plusieurs joueurs (ceux qui ne sont pas membres sont absents). */
+  async roles(universeId: string, userIds: string[]): Promise<Map<string, UniverseMember['role']>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({ userId: universeMembers.userId, role: universeMembers.role })
+      .from(universeMembers)
+      .where(and(eq(universeMembers.universeId, universeId), inArray(universeMembers.userId, [...new Set(userIds)])));
+    return new Map(rows.map((r) => [r.userId, r.role]));
   }
 
   toUniverse(row: UniverseRow): Universe {

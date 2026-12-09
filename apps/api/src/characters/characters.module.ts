@@ -3,10 +3,13 @@ import { UniversesModule } from '../universes/universes.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { CharactersController } from './characters.controller.js';
 import { CharactersService } from './characters.service.js';
+import { RecruitmentController } from './recruitment.controller.js';
+import { RecruitmentService } from './recruitment.service.js';
 
 /**
  * Module personnages : plusieurs persos par joueur, fiche générée depuis le
- * modèle de l'univers, sélecteur du perso actif.
+ * modèle de l'univers, sélecteur du perso actif, et recrutement (brouillon,
+ * soumission, file de validation du staff, commentaires).
  *
  * Il importe UniversesModule pour l'UniverseGuard et le modèle de fiche, et
  * UsersModule pour afficher le pseudo du joueur de chaque perso. Il ne lit
@@ -14,7 +17,9 @@ import { CharactersService } from './characters.service.js';
  */
 @Module({
   imports: [UniversesModule, UsersModule],
-  controllers: [CharactersController],
-  providers: [CharactersService],
+  // L'ordre compte : RecruitmentController déclare `review-queue`, qui doit
+  // passer avant le `:id` de CharactersController.
+  controllers: [RecruitmentController, CharactersController],
+  providers: [CharactersService, RecruitmentService],
 })
 export class CharactersModule {}

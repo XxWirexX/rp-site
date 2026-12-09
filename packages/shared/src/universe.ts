@@ -62,6 +62,29 @@ export const CHARACTER_STATUS_LABELS: Record<CharacterStatus, string> = {
   archived: 'Archivé',
 };
 
+// ── Recrutement ──────────────────────────────────────────────────────────────
+
+/**
+ * Où en est la candidature d'un perso.
+ * brouillon → soumise → validée | modifs demandées (le joueur reprend) | refusée.
+ */
+export const REVIEW_STATUSES = ['draft', 'submitted', 'changes_requested', 'approved', 'rejected'] as const;
+export const reviewStatusSchema = z.enum(REVIEW_STATUSES);
+export type ReviewStatus = z.infer<typeof reviewStatusSchema>;
+
+export const REVIEW_STATUS_LABELS: Record<ReviewStatus, string> = {
+  draft: 'Brouillon',
+  submitted: 'En attente de validation',
+  changes_requested: 'Modifications demandées',
+  approved: 'Validé',
+  rejected: 'Refusé',
+};
+
+/** Le joueur peut encore modifier librement sa fiche (enregistrement en brouillon). */
+export function isEditableDraft(status: ReviewStatus): boolean {
+  return status === 'draft' || status === 'changes_requested';
+}
+
 const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Couleur au format #rrggbb');
 
 /**
@@ -100,13 +123,75 @@ export const characterSchema = z.object({
   avatarUrl: z.string().nullable(),
   color: z.string().nullable(),
   status: characterStatusSchema,
+  reviewStatus: reviewStatusSchema,
   /** Valeurs de la fiche. Les champs secrets n'y sont que pour le joueur du perso et le staff. */
   sheet: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
   /** true pour le joueur du perso et le staff : ils voient les champs secrets et peuvent modifier. */
   canEdit: z.boolean(),
+  /**
+   * Modifications proposées sur un perso validé, en attente du staff.
+   * Seulement pour le joueur du perso et le staff, sinon null.
+   */
+  pendingSheet: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).nullable(),
+  submittedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type Character = z.infer<typeof characterSchema>;
 
 export const characterListSchema = z.array(characterSchema);
+
+/** POST /api/characters/:id/submit : soumettre la candidature (avec un mot pour le staff). */
+export const submitCharacterSchema = z.object({ message: z.string().trim().max(2000).optional() });
+export type SubmitCharacterInput = z.infer<typeof submitCharacterSchema>;
+
+/**
+ * POST /api/characters/:id/review (MJ) : décision du staff.
+ * Sur une candidature : approve, request_changes ou reject.
+ * Sur des modifications d'un perso validé : approve ou reject.
+ */
+export const reviewDecisionSchema = z.object({
+  decision: z.enum(['approve', 'request_changes', 'reject']),
+  comment: z.string().trim().max(5000).optional(),
+});
+export type ReviewDecisionInput = z.infer<typeof reviewDecisionSchema>;
+
+export const COMMENT_KINDS = [
+  'comment',
+  'submitted',
+  'withdrawn',
+  'approved',
+  'changes_requested',
+  'rejected',
+  'changes_submitted',
+  'changes_approved',
+  'changes_rejected',
+] as const;
+export type CommentKind = (typeof COMMENT_KINDS)[number];
+
+export const COMMENT_KIND_LABELS: Record<CommentKind, string> = {
+  comment: 'a commenté',
+  submitted: 'a soumis la fiche',
+  withdrawn: 'a retiré la candidature',
+  approved: 'a validé le perso',
+  changes_requested: 'a demandé des modifications',
+  rejected: 'a refusé le perso',
+  changes_submitted: 'a proposé des modifications de fiche',
+  changes_approved: 'a validé les modifications',
+  changes_rejected: 'a refusé les modifications',
+};
+
+export const createCommentSchema = z.object({ body: z.string().trim().min(1, 'Message vide').max(5000) });
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+
+export const characterCommentSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(COMMENT_KINDS),
+  body: z.string().nullable(),
+  author: z.object({ id: z.uuid(), username: z.string(), displayName: z.string() }).nullable(),
+  /** L'auteur fait-il partie du staff (pour l'afficher) ? */
+  byStaff: z.boolean(),
+  createdAt: z.string(),
+});
+export type CharacterComment = z.infer<typeof characterCommentSchema>;
+export const characterCommentListSchema = z.array(characterCommentSchema);
