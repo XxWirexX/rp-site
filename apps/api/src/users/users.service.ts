@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { oauthAccounts, users, type Database, type NewUser, type User } from '@kataru/db';
 import type { Me, UpdateProfileInput } from '@kataru/shared';
 import { DATABASE } from '../database/database.module.js';
@@ -21,6 +21,22 @@ export class UsersService {
 
   async findByEmail(email: string): Promise<User | undefined> {
     return this.db.query.users.findFirst({ where: eq(users.email, email.toLowerCase()) });
+  }
+
+  /** Pseudo et nom affiché de plusieurs joueurs (pour afficher l'auteur d'un perso, d'un post…). */
+  async publicProfiles(ids: string[]): Promise<Map<string, { id: string; username: string; displayName: string }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: users.id, username: users.username, displayName: users.displayName })
+      .from(users)
+      .where(inArray(users.id, [...new Set(ids)]));
+    return new Map(rows.map((r) => [r.id, r]));
+  }
+
+  /** Le tout premier compte créé : il devient admin de l'univers tant qu'il n'y en a aucun. */
+  async findOldestId(): Promise<string | undefined> {
+    const [first] = await this.db.select({ id: users.id }).from(users).orderBy(asc(users.createdAt)).limit(1);
+    return first?.id;
   }
 
   /** Crée un compte. Lève une 409 si l'email ou le pseudo est déjà pris. */
