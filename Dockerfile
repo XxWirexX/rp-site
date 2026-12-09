@@ -1,5 +1,5 @@
 # Image de production de Kataru, construite par le VPS (deploy.sh → docker compose build).
-# Un seul Dockerfile, plusieurs cibles : "api", "web" et "migrate" (voir docker-compose.yml).
+# Un seul Dockerfile, deux cibles : "api" (qui sert aussi aux migrations) et "web".
 
 # ── Dépendances ───────────────────────────────────────────────────────────────
 FROM node:22-alpine AS deps
@@ -21,12 +21,6 @@ COPY . .
 RUN pnpm build
 # Copie autonome de l'API avec ses seules dépendances de production
 RUN pnpm deploy --legacy --filter @kataru/api --prod /out/api
-
-# ── Migrations (service "migrate", lancé par deploy.sh avant l'app) ───────────
-FROM deps AS migrate
-COPY packages/db packages/db
-WORKDIR /app/packages/db
-CMD ["pnpm", "db:migrate"]
 
 # ── API NestJS ────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS api

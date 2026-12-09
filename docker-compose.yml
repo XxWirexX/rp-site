@@ -28,6 +28,8 @@ services:
     build:
       context: .
       target: api
+    # Nom fixe : le service "migrate" réutilise cette image
+    image: kataru-api
     container_name: kataru_api
     restart: unless-stopped
     env_file:
@@ -58,10 +60,14 @@ services:
       - proxy
       - default
 
+  # Lancé par deploy.sh avant "up -d". Il réutilise l'image de l'API, que
+  # "docker compose build" reconstruit à chaque déploiement : les nouvelles
+  # migrations sont donc toujours dedans. (Un service du profil "tools" avec
+  # son propre build ne serait jamais reconstruit par deploy.sh.)
   migrate:
-    build:
-      context: .
-      target: migrate
+    image: kataru-api
+    pull_policy: never
+    command: ["node", "node_modules/@kataru/db/dist/migrate.js"]
     environment:
       DATABASE_URL: *database-url
     depends_on:

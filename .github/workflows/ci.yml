@@ -23,8 +23,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Images de production
+      - name: Images de production, migrations et démarrage comme sur le VPS
         run: |
-          docker build --target api -t kataru-api .
-          docker build --target web -t kataru-web .
-          docker build --target migrate -t kataru-migrate .
+          docker network create proxy
+          docker compose build
+          docker compose up -d db
+          docker compose run --rm migrate
+          # Chaque migration du journal doit être inscrite comme appliquée
+          attendu=$(grep -c '"tag"' packages/db/migrations/meta/_journal.json)
+          applique=$(docker compose exec -T db psql -U kataru -tAc 'select count(*) from drizzle.__drizzle_migrations')
+          echo "migrations : $applique appliquées sur $attendu"
+          test "$applique" = "$attendu"
+          docker compose up -d
+          sleep 15
+          docker compose ps
+          docker compose exec -T web wget -qO- http://api:3000/api/health
