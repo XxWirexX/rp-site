@@ -6,7 +6,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    // En dev, /api est redirigé vers l'API NestJS.
-    proxy: { '/api': 'http://localhost:3000' },
+    // En dev, /api et le temps réel (/socket.io, WebSocket) sont redirigés vers l'API NestJS.
+    proxy: {
+      '/api': 'http://localhost:3000',
+      '/socket.io': { target: 'http://localhost:3000', ws: true },
+    },
   },
 });

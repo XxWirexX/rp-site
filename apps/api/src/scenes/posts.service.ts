@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq, inArray, lt, or, type SQL } from 'drizzle-orm';
 import { scenePostRevisions, scenePosts, type Database, type DiceRollJson, type ScenePostRow } from '@kataru/db';
@@ -8,6 +9,7 @@ import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import type { CreatePostBody } from './posts.controller.js';
+import { SceneEvents, type PostSavedEvent } from './scene-events.js';
 import { ScenesService } from './scenes.service.js';
 
 /** Le récit (posts en jeu et jets de dés) ou les coulisses HRP. */
@@ -25,6 +27,7 @@ export class PostsService {
     private readonly scenes: ScenesService,
     private readonly characters: CharactersService,
     private readonly users: UsersService,
+    private readonly events: EventEmitter2,
   ) {}
 
   /**
@@ -87,8 +90,9 @@ export class PostsService {
       })
       .returning();
     if (body.kind !== 'ooc') await this.scenes.touch(sceneId, row!.createdAt);
-    const [dto] = await this.toDtos(ctx, [row!]);
-    return dto!;
+    // Un nouveau perso a rejoint ? L'en-tête de la scène (participants) change.
+    if (characterId) this.events.emit(SceneEvents.updated, { sceneId });
+    return this.saved(ctx, row!);
   }
 
   /** Modifier son post. L'ancien texte part dans l'historique. */
@@ -108,7 +112,7 @@ export class PostsService {
         .returning();
       return updated!;
     });
-    return (await this.toDtos(ctx, [row]))[0]!;
+    return this.saved(ctx, row);
   }
 
   /** Supprimer un post (son auteur ou le staff). Le texte reste en base pour la modération. */
@@ -122,7 +126,19 @@ export class PostsService {
       .set({ deletedAt: post.deletedAt ?? new Date() })
       .where(eq(scenePosts.id, postId))
       .returning();
-    return (await this.toDtos(ctx, [row!]))[0]!;
+    return this.saved(ctx, row!);
+  }
+
+  /**
+   * Après chaque écriture : renvoie le post à son auteur, et annonce-le aux
+   * autres (le temps réel écoute). La version diffusée est « neutre » : sans
+   * les droits de l'auteur, que chaque navigateur recalcule (forViewer).
+   */
+  private async saved(ctx: UniverseContext, row: ScenePostRow): Promise<Post> {
+    const [dto] = await this.toDtos(ctx, [row]);
+    const event: PostSavedEvent = { post: { ...dto!, canEdit: false, canDelete: false } };
+    this.events.emit(SceneEvents.postSaved, event);
+    return dto!;
   }
 
   /** Versions précédentes d'un post : pour son auteur et le staff. */

@@ -1,7 +1,7 @@
 import { buildLocationTree, SCENE_STATUS_LABELS, type Character, type Location, type LocationNode, type Scene } from '@kataru/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { deleteLocation, fetchLocations, fetchScenes } from './api';
+import { deleteLocation, fetchLocationPresence, fetchLocations, fetchScenes } from './api';
 import { LocationForm } from './LocationForm';
 import { NewSceneForm } from './NewSceneForm';
 import { SceneView } from './SceneView';
@@ -10,7 +10,7 @@ const ago = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('fr', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'pas encore de post';
 
 /** Une branche de l'arbre des lieux. */
-function TreeItem({ node, selected, onSelect, depth }: { node: LocationNode; selected: string | null; onSelect: (id: string) => void; depth: number }) {
+function TreeItem({ node, selected, onSelect, depth, here }: { node: LocationNode; selected: string | null; onSelect: (id: string) => void; depth: number; here: Record<string, unknown[]> }) {
   return (
     <li>
       <button
@@ -18,13 +18,16 @@ function TreeItem({ node, selected, onSelect, depth }: { node: LocationNode; sel
         className={`flex w-full items-center justify-between rounded px-2 py-1 text-left text-sm ${selected === node.id ? 'bg-stone-800 text-stone-100' : 'text-stone-300 hover:bg-stone-900'}`}
         style={{ paddingLeft: `${0.5 + depth * 0.9}rem` }}
       >
-        <span className="truncate">{node.name}</span>
+        <span className="truncate">
+          {node.name}
+          {here[node.id]?.length ? <span className="ml-1 text-emerald-400" title="Des joueurs sont là">●</span> : null}
+        </span>
         {node.ongoingScenes > 0 && <span className="ml-2 rounded bg-amber-900/60 px-1.5 text-xs text-amber-200">{node.ongoingScenes}</span>}
       </button>
       {node.children.length > 0 && (
         <ul>
           {node.children.map((c) => (
-            <TreeItem key={c.id} node={c} selected={selected} onSelect={onSelect} depth={depth + 1} />
+            <TreeItem key={c.id} node={c} selected={selected} onSelect={onSelect} depth={depth + 1} here={here} />
           ))}
         </ul>
       )}
@@ -60,6 +63,8 @@ type Mode = { kind: 'view' } | { kind: 'new-location'; parentId: string | null }
 export function WorldPanel({ isStaff, mine, activeId, meId }: { isStaff: boolean; mine: Character[]; activeId: string | null; meId: string }) {
   const queryClient = useQueryClient();
   const locations = useQuery({ queryKey: ['locations'], queryFn: fetchLocations });
+  // Qui est là, lieu par lieu : rafraîchi toutes les 20 s tant que l'onglet est ouvert.
+  const presence = useQuery({ queryKey: ['locations', 'presence'], queryFn: fetchLocationPresence, refetchInterval: 20_000 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sceneId, setSceneId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>({ kind: 'view' });
@@ -85,6 +90,7 @@ export function WorldPanel({ isStaff, mine, activeId, meId }: { isStaff: boolean
         playable={playable}
         activeId={activeId}
         meId={meId}
+        isStaff={isStaff}
         onBack={() => {
           setSceneId(null);
           void queryClient.invalidateQueries({ queryKey: ['scenes'] });
@@ -109,7 +115,7 @@ export function WorldPanel({ isStaff, mine, activeId, meId }: { isStaff: boolean
         )}
         <ul>
           {tree.map((n) => (
-            <TreeItem key={n.id} node={n} selected={selected?.id ?? null} depth={0} onSelect={(id) => { setSelectedId(id); setMode({ kind: 'view' }); }} />
+            <TreeItem key={n.id} node={n} selected={selected?.id ?? null} depth={0} here={presence.data ?? {}} onSelect={(id) => { setSelectedId(id); setMode({ kind: 'view' }); }} />
           ))}
         </ul>
         {isStaff && (
@@ -163,6 +169,9 @@ export function WorldPanel({ isStaff, mine, activeId, meId }: { isStaff: boolean
             {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}
             {selected.imageUrl && <img src={selected.imageUrl} alt="" className="max-h-64 w-full rounded object-cover" />}
             {selected.description && <p className="whitespace-pre-wrap text-stone-300">{selected.description}</p>}
+            {presence.data?.[selected.id]?.length ? (
+              <p className="text-sm text-emerald-400">Présents : {presence.data[selected.id]!.map((v) => v.displayName).join(', ')}</p>
+            ) : null}
 
             {mode.kind === 'new-scene' ? (
               <NewSceneForm

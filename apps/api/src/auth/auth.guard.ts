@@ -22,6 +22,9 @@ export class AuthGuard implements CanActivate {
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    // Les guards globaux s'appliquent aussi aux gateways WebSocket : ceux-là
+    // authentifient eux-mêmes la connexion (voir ScenesGateway.handleConnection).
+    if (ctx.getType() !== 'http') return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
 

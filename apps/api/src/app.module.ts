@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -15,6 +16,8 @@ import { ScenesModule } from './scenes/scenes.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['../../.env', '.env'] }),
+    // Bus d'événements internes (« un post a été enregistré »…), écouté avec @OnEvent.
+    EventEmitterModule.forRoot(),
     DatabaseModule,
     HealthModule,
     UsersModule,
