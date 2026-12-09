@@ -2,8 +2,51 @@
 
 Plateforme web de RP textuel adaptable à n'importe quel univers.
 
-Le projet est en phase de conception :
-
 - [docs/IDEAS.md](docs/IDEAS.md) : toutes les idées, par thème, et les décisions prises
 - [docs/ROADMAP.md](docs/ROADMAP.md) : priorisation MVP, V2, plus tard
-- [docs/STACK.md](docs/STACK.md) : proposition de stack technique
+- [docs/STACK.md](docs/STACK.md) : stack technique et pourquoi
+
+## Structure
+
+```
+apps/api         API NestJS (un module par fonctionnalité)
+apps/web         Interface React + Vite + Tailwind
+packages/db      Schéma Postgres et migrations (Drizzle)
+packages/shared  Schémas Zod et types partagés entre api et web
+```
+
+## Lancer le projet en local
+
+Prérequis : Node 22+, pnpm (`corepack enable`), Docker.
+
+```bash
+pnpm install
+cp .env.example .env
+pnpm db:up        # démarre Postgres et Redis dans Docker
+pnpm db:migrate   # crée les tables
+pnpm dev          # lance api (port 3000) et web (port 5173)
+```
+
+Ouvre http://localhost:5173 : la page affiche l'état de l'API et de la base.
+
+## Commandes utiles
+
+| Commande | Effet |
+|---|---|
+| `pnpm dev` | Tout lancer en mode développement (rechargement auto) |
+| `pnpm build` | Compiler tous les paquets |
+| `pnpm typecheck` | Vérifier les types partout |
+| `pnpm db:generate` | Générer une migration après avoir modifié `packages/db/src/schema` |
+| `pnpm db:migrate` | Appliquer les migrations |
+| `pnpm db:down` | Arrêter Postgres et Redis |
+
+## NestJS en 2 minutes
+
+Le module `apps/api/src/health` sert d'exemple à recopier pour chaque nouvelle fonctionnalité :
+
+- **Module** (`health.module.ts`) : la boîte qui regroupe une fonctionnalité. Il déclare ses contrôleurs et ses services, et il est importé dans `app.module.ts`.
+- **Contrôleur** (`health.controller.ts`) : les routes HTTP (`@Get()`, `@Post()`…). Il ne contient pas de logique, il appelle un service.
+- **Service** (`health.service.ts`) : la logique métier. Marqué `@Injectable()`, il est créé par Nest et **injecté** dans le constructeur de ceux qui en ont besoin.
+- **Injection de dépendances** : on ne fait jamais `new HealthService()`. On le demande dans un constructeur et Nest le fournit. C'est comme ça que la base de données arrive dans les services (`@Inject(DATABASE) db: Database`).
+
+Ajouter une fonctionnalité = créer un dossier `src/<feature>/` avec son module, son contrôleur et son service, puis l'importer dans `AppModule`.
