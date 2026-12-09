@@ -4,17 +4,20 @@ import { useState } from 'react';
 import { ProfilePanel } from '../auth/ProfilePanel';
 import { CharacterSelector } from '../characters/CharacterSelector';
 import { CharactersPanel } from '../characters/CharactersPanel';
-import { fetchMyCharacters, fetchUniverse } from './api';
+import { fetchMyCharacters, fetchReviewQueue, fetchUniverse } from './api';
 import { TemplateEditor } from './TemplateEditor';
 import { UniverseSettings } from './UniverseSettings';
 
-type Tab = 'mine' | 'all' | 'universe' | 'profile';
+type Tab = 'mine' | 'all' | 'queue' | 'universe' | 'profile';
 
 /** L'application une fois connecté : barre du haut avec le sélecteur de perso, puis les onglets. */
 export function Shell({ me }: { me: Me }) {
   const universe = useQuery({ queryKey: ['universe'], queryFn: fetchUniverse });
   const mine = useQuery({ queryKey: ['characters', 'mine'], queryFn: fetchMyCharacters });
   const [tab, setTab] = useState<Tab>('mine');
+  const isStaff = universe.data ? hasRole(universe.data.myRole, 'mj') : false;
+  // Le compteur de l'onglet Validation (staff seulement).
+  const queue = useQuery({ queryKey: ['characters', 'queue'], queryFn: fetchReviewQueue, enabled: isStaff });
 
   if (universe.isPending) return <p className="text-stone-400">Chargement de l’univers…</p>;
   if (universe.isError) return <p className="text-red-400">{universe.error.message}</p>;
@@ -23,7 +26,12 @@ export function Shell({ me }: { me: Me }) {
   const tabs: [Tab, string][] = [
     ['mine', 'Mes persos'],
     ['all', 'Annuaire'],
-    ...(hasRole(view.myRole, 'mj') ? ([['universe', 'Univers']] as [Tab, string][]) : []),
+    ...(isStaff
+      ? ([
+          ['queue', `Validation${queue.data?.length ? ` (${queue.data.length})` : ''}`],
+          ['universe', 'Univers'],
+        ] as [Tab, string][])
+      : []),
     ['profile', 'Profil'],
   ];
 
@@ -52,8 +60,9 @@ export function Shell({ me }: { me: Me }) {
         ))}
       </nav>
 
-      {tab === 'mine' && <CharactersPanel key="mine" view={view} scope="mine" />}
-      {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" />}
+      {tab === 'mine' && <CharactersPanel key="mine" view={view} scope="mine" meId={me.id} />}
+      {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" meId={me.id} />}
+      {tab === 'queue' && <CharactersPanel key="queue" view={view} scope="queue" meId={me.id} />}
       {tab === 'universe' && (
         <>
           {view.myRole === 'admin' && <UniverseSettings view={view} />}

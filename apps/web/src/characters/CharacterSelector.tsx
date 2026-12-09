@@ -13,7 +13,7 @@ export function CharacterSelector({ mine, activeId }: { mine: Character[]; activ
     mutationFn: selectCharacter,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['universe'] }),
   });
-  const playable = mine.filter((c) => c.status === 'active');
+  const playable = mine.filter((c) => c.status === 'active' && c.reviewStatus === 'approved');
   const active = playable.find((c) => c.id === activeId);
 
   if (playable.length === 0) return <span className="text-sm text-stone-500">Aucun perso actif</span>;

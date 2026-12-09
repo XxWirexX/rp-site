@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { createCharacterSchema, updateCharacterSchema, type Character } from '@kataru/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
@@ -52,7 +52,7 @@ export class CharactersController {
     return this.characters.get(ctx, id);
   }
 
-  /** POST /api/characters : créer un perso (dans la limite du quota). */
+  /** POST /api/characters : créer un perso en brouillon (dans la limite du quota). */
   @Post()
   create(
     @Universe() ctx: UniverseContext,
@@ -69,5 +69,12 @@ export class CharactersController {
     @Body(new ZodValidationPipe(updateCharacterSchema)) body: UpdateCharacterBody,
   ): Promise<Character> {
     return this.characters.update(ctx, id, body);
+  }
+
+  /** DELETE /api/characters/:id : supprimer un brouillon ou un perso refusé. */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Universe() ctx: UniverseContext, @Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.characters.remove(ctx, id);
   }
 }
