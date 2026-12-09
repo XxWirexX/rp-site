@@ -4,17 +4,18 @@ import { useState } from 'react';
 import { ProfilePanel } from '../auth/ProfilePanel';
 import { CharacterSelector } from '../characters/CharacterSelector';
 import { CharactersPanel } from '../characters/CharactersPanel';
+import { WorldPanel } from '../scenes/WorldPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse } from './api';
 import { TemplateEditor } from './TemplateEditor';
 import { UniverseSettings } from './UniverseSettings';
 
-type Tab = 'mine' | 'all' | 'queue' | 'universe' | 'profile';
+type Tab = 'world' | 'mine' | 'all' | 'queue' | 'universe' | 'profile';
 
 /** L'application une fois connecté : barre du haut avec le sélecteur de perso, puis les onglets. */
 export function Shell({ me }: { me: Me }) {
   const universe = useQuery({ queryKey: ['universe'], queryFn: fetchUniverse });
   const mine = useQuery({ queryKey: ['characters', 'mine'], queryFn: fetchMyCharacters });
-  const [tab, setTab] = useState<Tab>('mine');
+  const [tab, setTab] = useState<Tab>('world');
   const isStaff = universe.data ? hasRole(universe.data.myRole, 'mj') : false;
   // Le compteur de l'onglet Validation (staff seulement).
   const queue = useQuery({ queryKey: ['characters', 'queue'], queryFn: fetchReviewQueue, enabled: isStaff });
@@ -24,6 +25,7 @@ export function Shell({ me }: { me: Me }) {
 
   const view = universe.data;
   const tabs: [Tab, string][] = [
+    ['world', 'Lieux'],
     ['mine', 'Mes persos'],
     ['all', 'Annuaire'],
     ...(isStaff
@@ -60,6 +62,7 @@ export function Shell({ me }: { me: Me }) {
         ))}
       </nav>
 
+      {tab === 'world' && <WorldPanel isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />}
       {tab === 'mine' && <CharactersPanel key="mine" view={view} scope="mine" meId={me.id} />}
       {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" meId={me.id} />}
       {tab === 'queue' && <CharactersPanel key="queue" view={view} scope="queue" meId={me.id} />}

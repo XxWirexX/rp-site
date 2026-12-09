@@ -1,0 +1,225 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { and, count, desc, eq, exists, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { sceneParticipants, scenePosts, scenes, type Database, type SceneRow } from '@kataru/db';
+import { hasRole, type Scene, type UpdateSceneInput } from '@kataru/shared';
+import { DATABASE } from '../database/database.module.js';
+import { CharactersService } from '../characters/characters.service.js';
+import { UsersService } from '../users/users.service.js';
+import type { UniverseContext } from '../universes/universe-context.js';
+import type { CreateSceneBody } from './scenes.controller.js';
+import { LocationsService } from './locations.service.js';
+
+/**
+ * Les scènes : qui peut les voir, les créer, les gérer, et qui y participe.
+ * Les posts eux-mêmes sont dans PostsService.
+ *
+ * Règle d'accès : une scène ouverte se lit par tout l'univers ; une scène
+ * privée seulement par les joueurs dont un perso y participe, et par le staff.
+ */
+@Injectable()
+export class ScenesService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly locations: LocationsService,
+    private readonly characters: CharactersService,
+    private readonly users: UsersService,
+  ) {}
+
+  async list(ctx: UniverseContext, filter: { locationId?: string; status?: 'ongoing' | 'ended' }): Promise<Scene[]> {
+    const rows = await this.db
+      .select()
+      .from(scenes)
+      .where(
+        and(
+          eq(scenes.universeId, ctx.universe.id),
+          this.visibleTo(ctx),
+          filter.locationId ? eq(scenes.locationId, filter.locationId) : undefined,
+          filter.status ? eq(scenes.status, filter.status) : undefined,
+        ),
+      )
+      .orderBy(sql`${scenes.lastPostAt} desc nulls last`, desc(scenes.createdAt))
+      .limit(200);
+    return this.toDtos(ctx, rows);
+  }
+
+  /** Nombre de scènes en cours que je peux voir, par lieu (affiché dans l'arbre). */
+  async ongoingByLocation(ctx: UniverseContext): Promise<Map<string, number>> {
+    const rows = await this.db
+      .select({ locationId: scenes.locationId, n: count() })
+      .from(scenes)
+      .where(and(eq(scenes.universeId, ctx.universe.id), eq(scenes.status, 'ongoing'), this.visibleTo(ctx)))
+      .groupBy(scenes.locationId);
+    return new Map(rows.map((r) => [r.locationId, r.n]));
+  }
+
+  async get(ctx: UniverseContext, id: string): Promise<Scene> {
+    const row = await this.findReadable(ctx, id);
+    const [dto] = await this.toDtos(ctx, [row]);
+    return dto!;
+  }
+
+  async create(ctx: UniverseContext, body: CreateSceneBody): Promise<Scene> {
+    await this.locations.find(ctx, body.locationId);
+    const opener = body.characterId ? await this.characters.findPlayable(ctx, body.characterId) : null;
+    const invited = await Promise.all(
+      body.inviteIds.filter((id) => id !== opener?.id).map((id) => this.characters.findInvitable(ctx, id)),
+    );
+
+    const row = await this.db.transaction(async (tx) => {
+      const [scene] = await tx
+        .insert(scenes)
+        .values({
+          universeId: ctx.universe.id,
+          locationId: body.locationId,
+          title: body.title,
+          summary: body.summary || null,
+          visibility: body.visibility,
+          createdBy: ctx.member.userId,
+        })
+        .returning();
+      const participants = [opener, ...invited].filter((c) => c !== null);
+      if (participants.length > 0) {
+        await tx
+          .insert(sceneParticipants)
+          .values(participants.map((c) => ({ sceneId: scene!.id, characterId: c.id, userId: c.ownerId })))
+          .onConflictDoNothing();
+      }
+      return scene!;
+    });
+    return this.get(ctx, row.id);
+  }
+
+  /** Titre, résumé, visibilité ; terminer ou rouvrir la scène. */
+  async update(ctx: UniverseContext, id: string, body: UpdateSceneInput): Promise<Scene> {
+    const row = await this.findManageable(ctx, id);
+    if (body.visibility === 'private' && row.visibility === 'open') {
+      const [n] = await this.db.select({ n: count() }).from(sceneParticipants).where(eq(sceneParticipants.sceneId, id));
+      if (n!.n === 0) throw new BadRequestException('Une scène privée a besoin d’au moins un participant');
+    }
+    await this.db
+      .update(scenes)
+      .set({ ...body, updatedAt: new Date() })
+      .where(eq(scenes.id, id));
+    return this.get(ctx, id);
+  }
+
+  async addParticipant(ctx: UniverseContext, id: string, characterId: string): Promise<Scene> {
+    await this.findManageable(ctx, id);
+    const c = await this.characters.findInvitable(ctx, characterId);
+    await this.db
+      .insert(sceneParticipants)
+      .values({ sceneId: id, characterId: c.id, userId: c.ownerId })
+      .onConflictDoNothing();
+    return this.get(ctx, id);
+  }
+
+  /** Retirer un perso : le gestionnaire de la scène, ou le joueur du perso (quitter la scène). */
+  async removeParticipant(ctx: UniverseContext, id: string, characterId: string): Promise<void> {
+    const row = await this.findReadable(ctx, id);
+    const participant = await this.db.query.sceneParticipants.findFirst({
+      where: and(eq(sceneParticipants.sceneId, id), eq(sceneParticipants.characterId, characterId)),
+    });
+    if (!participant) throw new NotFoundException('Ce perso ne participe pas à la scène');
+    if (participant.userId !== ctx.member.userId && !this.canManage(ctx, row)) {
+      throw new ForbiddenException('Seul le créateur de la scène ou le staff peut retirer ce perso');
+    }
+    await this.db
+      .delete(sceneParticipants)
+      .where(and(eq(sceneParticipants.sceneId, id), eq(sceneParticipants.characterId, characterId)));
+  }
+
+  // ── Utilisé par PostsService (et bientôt par le temps réel) ───────────────
+
+  isStaff(ctx: UniverseContext): boolean {
+    return hasRole(ctx.member.role, 'mj');
+  }
+
+  canManage(ctx: UniverseContext, row: SceneRow): boolean {
+    return this.isStaff(ctx) || row.createdBy === ctx.member.userId;
+  }
+
+  /** La scène, si je peux la lire ; sinon 404 (on ne révèle pas qu'une scène privée existe). */
+  async findReadable(ctx: UniverseContext, id: string): Promise<SceneRow> {
+    const [row] = await this.db
+      .select()
+      .from(scenes)
+      .where(and(eq(scenes.id, id), eq(scenes.universeId, ctx.universe.id), this.visibleTo(ctx)));
+    if (!row) throw new NotFoundException('Scène introuvable');
+    return row;
+  }
+
+  /** Inscrit un perso comme participant (quand il poste dans une scène ouverte). */
+  async join(sceneId: string, characterId: string, userId: string): Promise<void> {
+    await this.db.insert(sceneParticipants).values({ sceneId, characterId, userId }).onConflictDoNothing();
+  }
+
+  async isParticipant(sceneId: string, userId: string): Promise<boolean> {
+    const found = await this.db.query.sceneParticipants.findFirst({
+      where: and(eq(sceneParticipants.sceneId, sceneId), eq(sceneParticipants.userId, userId)),
+    });
+    return Boolean(found);
+  }
+
+  async touch(sceneId: string, at: Date): Promise<void> {
+    await this.db.update(scenes).set({ lastPostAt: at }).where(eq(scenes.id, sceneId));
+  }
+
+  // ── Interne ────────────────────────────────────────────────────────────────
+
+  private async findManageable(ctx: UniverseContext, id: string): Promise<SceneRow> {
+    const row = await this.findReadable(ctx, id);
+    if (!this.canManage(ctx, row)) throw new ForbiddenException('Seul le créateur de la scène ou le staff peut la gérer');
+    return row;
+  }
+
+  /**
+   * La condition SQL « je peux voir cette scène ». `exists(...)` devient une
+   * sous-requête : pas besoin de charger la liste des participants en mémoire.
+   */
+  private visibleTo(ctx: UniverseContext): SQL | undefined {
+    if (this.isStaff(ctx)) return undefined;
+    return or(
+      eq(scenes.visibility, 'open'),
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(sceneParticipants)
+          .where(and(eq(sceneParticipants.sceneId, scenes.id), eq(sceneParticipants.userId, ctx.member.userId))),
+      ),
+    );
+  }
+
+  private async toDtos(ctx: UniverseContext, rows: SceneRow[]): Promise<Scene[]> {
+    if (rows.length === 0) return [];
+    const ids = rows.map((r) => r.id);
+    const [participantRows, postCounts, creators] = await Promise.all([
+      this.db.select().from(sceneParticipants).where(inArray(sceneParticipants.sceneId, ids)).orderBy(sceneParticipants.joinedAt),
+      this.db
+        .select({ sceneId: scenePosts.sceneId, n: count() })
+        .from(scenePosts)
+        .where(and(inArray(scenePosts.sceneId, ids), inArray(scenePosts.kind, ['ic', 'roll']), isNull(scenePosts.deletedAt)))
+        .groupBy(scenePosts.sceneId),
+      this.users.publicProfiles(rows.map((r) => r.createdBy).filter((id): id is string => id !== null)),
+    ]);
+    const briefs = await this.characters.briefs(ctx.universe.id, participantRows.map((p) => p.characterId));
+    const counts = new Map(postCounts.map((c) => [c.sceneId, c.n]));
+
+    return rows.map((r) => ({
+      id: r.id,
+      locationId: r.locationId,
+      title: r.title,
+      summary: r.summary,
+      visibility: r.visibility,
+      status: r.status,
+      createdBy: r.createdBy ? (creators.get(r.createdBy) ?? null) : null,
+      participants: participantRows
+        .filter((p) => p.sceneId === r.id)
+        .map((p) => briefs.get(p.characterId))
+        .filter((b) => b !== undefined),
+      postCount: counts.get(r.id) ?? 0,
+      lastPostAt: r.lastPostAt?.toISOString() ?? null,
+      createdAt: r.createdAt.toISOString(),
+      canManage: this.canManage(ctx, r),
+    }));
+  }
+}

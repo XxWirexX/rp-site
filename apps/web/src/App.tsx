@@ -29,7 +29,7 @@ export function App() {
   const discordError = useDiscordReturn();
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-4 pt-10 sm:p-8 sm:pt-16">
+    <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 p-4 pt-10 sm:p-8 sm:pt-16">
       <h1 className="text-5xl font-bold tracking-tight">Kataru</h1>
       <p className="text-stone-400">La plateforme de RP textuel, pour tous les univers.</p>
       {me.data ? <Shell me={me.data} /> : me.isSuccess && <AuthPanel discordError={discordError} />}
