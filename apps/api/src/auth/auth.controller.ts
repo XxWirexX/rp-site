@@ -100,7 +100,9 @@ export class AuthController {
     @Req() req: AuthedRequest,
     @Res() res: Response,
   ) {
-    const webUrl = this.config.get<string>('WEB_URL') ?? 'http://localhost:5173';
+    // Par défaut on revient à la racine du site qui a reçu le callback (même
+    // origine que l'API, en dev via le proxy Vite comme en prod via nginx).
+    const webUrl = this.config.get<string>('WEB_URL') ?? '';
     const expected: unknown = req.cookies?.[OAUTH_STATE_COOKIE];
     res.clearCookie(OAUTH_STATE_COOKIE, baseCookieOptions());
 
