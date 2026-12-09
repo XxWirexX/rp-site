@@ -1,0 +1,30 @@
+name: CI
+
+# Sur chaque PR : types, build, et construction des images Docker de production.
+# Si ça passe ici, le déploiement sur le VPS construira les mêmes images.
+on:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Images de production
+        run: |
+          docker build --target api -t kataru-api .
+          docker build --target web -t kataru-web .
+          docker build --target migrate -t kataru-migrate .
