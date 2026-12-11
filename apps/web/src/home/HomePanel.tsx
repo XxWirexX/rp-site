@@ -11,6 +11,7 @@ export type Go = {
   scene: (scene: { id: string; locationId: string }) => void;
   characters: (initial?: CharacterMode) => void;
   world: () => void;
+  hrp: () => void;
   universe: () => void;
 };
 
@@ -180,7 +181,7 @@ function SceneRow({ scene, onOpen, hint }: { scene: Scene; onOpen: () => void; h
 }
 
 function NotificationItem({ n, onOpen }: { n: Notification; onOpen: () => void }) {
-  const icon = { mention: '@', reply: '✎', invite: '✉', review: '✓', warning: '!', suspension: '⛔', report: '⚑' }[n.kind];
+  const icon = { mention: '@', reply: '✎', invite: '✉', review: '✓', warning: '!', suspension: '⛔', report: '⚑', announcement: '📢' }[n.kind];
   return (
     <li>
       <button onClick={onOpen} className={`flex w-full gap-3 rounded px-2 py-2 text-left hover:bg-stone-900 ${n.read ? 'text-stone-500' : ''}`}>
@@ -223,6 +224,7 @@ export function HomePanel({
     if (!n.read) markRead({ ids: [n.id] });
     if (n.scene) go.scene(n.scene);
     else if (n.character) go.characters({ kind: 'view', id: n.character.id });
+    else if (n.kind === 'announcement') go.hrp();
   }
 
   return (

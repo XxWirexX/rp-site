@@ -1,4 +1,5 @@
 import type { Notification } from './notifications.js';
+import type { HrpMessage } from './community.js';
 import type { Post } from './scenes.js';
 
 /**
@@ -31,6 +32,8 @@ export interface ServerToClientEvents {
   'scene:kicked': (payload: { sceneId: string }) => void;
   /** Une notification pour moi (envoyée à toutes mes connexions ouvertes). */
   'notification:new': (notification: Notification) => void;
+  /** Message HRP créé, modifié ou supprimé (envoyé à tous les membres de l'univers). Droits neutres : voir hrpForViewer. */
+  'hrp:message': (message: HrpMessage) => void;
 }
 
 export type JoinAck = { ok: true } | { ok: false; error: string };

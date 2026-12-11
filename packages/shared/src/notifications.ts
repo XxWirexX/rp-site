@@ -6,7 +6,7 @@ import { profileSchema } from './scenes.js';
  * Elles arrivent aussi en direct par Socket.IO (`notification:new`).
  */
 
-export const NOTIFICATION_KINDS = ['mention', 'reply', 'invite', 'review', 'warning', 'suspension', 'report'] as const;
+export const NOTIFICATION_KINDS = ['mention', 'reply', 'invite', 'review', 'warning', 'suspension', 'report', 'announcement'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const notificationSchema = z.object({
@@ -57,6 +57,8 @@ export function notificationText(n: Notification): string {
       return `Avertissement du staff : ${n.detail ?? ''}`;
     case 'suspension':
       return `Tu es suspendu (lecture seule) : ${n.detail ?? ''}`;
+    case 'announcement':
+      return `Annonce de ${who} : ${n.detail ?? ''}`;
     case 'report':
       return `${who} a signalé un post dans ${scene}`;
     case 'review': {

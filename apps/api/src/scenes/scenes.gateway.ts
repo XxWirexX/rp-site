@@ -19,6 +19,7 @@ import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
+import { CommunityEvents, type HrpMessageSavedEvent } from '../community/community.service.js';
 import { NotificationEvents, type NotificationCreatedEvent } from '../notifications/notifications.service.js';
 import { PresenceService } from './presence.service.js';
 import { SceneEvents, type PostSavedEvent, type SceneUpdatedEvent } from './scene-events.js';
@@ -156,6 +157,12 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   @OnEvent(NotificationEvents.created)
   onNotification({ userId, notification }: NotificationCreatedEvent) {
     this.server.to(userRoom(userId)).emit('notification:new', notification);
+  }
+
+  /** Un message HRP : poussé dans la room personnelle de chaque membre de l'univers. */
+  @OnEvent(CommunityEvents.messageSaved)
+  onHrpMessage({ userIds, message }: HrpMessageSavedEvent) {
+    if (userIds.length > 0) this.server.to(userIds.map(userRoom)).emit('hrp:message', message);
   }
 
   @OnEvent(SceneEvents.updated)

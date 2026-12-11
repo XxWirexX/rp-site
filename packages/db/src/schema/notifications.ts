@@ -28,7 +28,7 @@ export const notifications = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text('kind').$type<'mention' | 'reply' | 'invite' | 'review' | 'warning' | 'suspension' | 'report'>().notNull(),
+    kind: text('kind').$type<'mention' | 'reply' | 'invite' | 'review' | 'warning' | 'suspension' | 'report' | 'announcement'>().notNull(),
     /** Qui a déclenché la notification (null si son compte a été supprimé). */
     actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
     sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'cascade' }),

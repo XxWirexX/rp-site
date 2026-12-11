@@ -8,3 +8,4 @@ export * from './notifications.js';
 export * from './dev.js';
 export * from './staff.js';
 export * from './moderation.js';
+export * from './community.js';

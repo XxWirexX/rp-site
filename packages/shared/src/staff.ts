@@ -77,6 +77,14 @@ export function staffActionText(a: StaffAction): string {
       return `a suspendu ${t} pour ${d.days} jour${Number(d.days) > 1 ? 's' : ''} : ${d.reason ?? ''}`;
     case 'sanction.lift':
       return `a levé la suspension de ${t}`;
+    case 'hrp.channel.create':
+      return `a créé le salon HRP ${t}`;
+    case 'hrp.channel.update':
+      return `a modifié le salon HRP ${t}`;
+    case 'hrp.channel.delete':
+      return `a supprimé le salon HRP ${t}`;
+    case 'hrp.message.delete':
+      return `a supprimé un message HRP de ${t}`;
     case 'universe.update':
       return 'a modifié les réglages de l’univers';
     case 'universe.template':
