@@ -63,6 +63,25 @@ services:
       - proxy
       - default
 
+  # Sauvegarde de la base : un pg_dump au démarrage puis toutes les 24 h, dans
+  # ./backups sur le serveur (à côté de ce fichier), gardé 14 jours.
+  # Même image que la base, donc pg_dump de la même version. Voir docs/BACKUPS.md.
+  backup:
+    image: postgres:17-alpine
+    container_name: kataru_backup
+    restart: unless-stopped
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      DATABASE_URL: *database-url
+      BACKUP_INTERVAL: ${BACKUP_INTERVAL:-86400}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
   # Lancé par deploy.sh avant "up -d". Il réutilise l'image de l'API, que
   # "docker compose build" reconstruit à chaque déploiement : les nouvelles
   # migrations sont donc toujours dedans. (Un service du profil "tools" avec
