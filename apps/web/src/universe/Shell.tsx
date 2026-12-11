@@ -9,6 +9,8 @@ import { CharactersPanel, type Mode as CharacterMode } from '../characters/Chara
 import { HomePanel, type Go } from '../home/HomePanel';
 import { useNotifications } from '../notifications/useNotifications';
 import { WorldPanel } from '../scenes/WorldPanel';
+import { fetchChannels } from '../community/api';
+import { HrpPanel, useHrpRealtime } from '../community/HrpPanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
@@ -33,6 +35,10 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const queue = useQuery({ queryKey: ['characters', 'queue'], queryFn: fetchReviewQueue, enabled: isStaff });
   // Et celui de l'onglet Staff : les signalements à traiter.
   const reports = useQuery({ queryKey: ['staff', 'reports', 'open'], queryFn: () => fetchReports('open'), enabled: isStaff });
+  // Les messages HRP non lus (compteur de l'onglet), tenus à jour en direct.
+  const hrp = useQuery({ queryKey: ['hrp', 'channels'], queryFn: fetchChannels, enabled: universe.isSuccess });
+  const hrpUnread = (hrp.data ?? []).reduce((n, c) => n + c.unread, 0);
+  useHrpRealtime(me.id, isStaff);
 
   if (universe.isPending) return <p className="text-stone-400">Chargement de l’univers…</p>;
   if (universe.isError) {
@@ -64,6 +70,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
     characters: (character) =>
       to({ page: 'mine', newCharacter: character?.kind === 'new', characterId: character && 'id' in character ? character.id : undefined }),
     world: () => to({ page: 'world' }),
+    hrp: () => to({ page: 'hrp' }),
     universe: () => to({ page: view.myRole === 'player' ? 'home' : 'universe' }),
   };
   // Un onglet du staff ouvert par un joueur (lien partagé) : retour à l'accueil.
@@ -80,6 +87,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const tabs: [Tab, string][] = [
     ['home', `Accueil${notifications.unread ? ` (${notifications.unread})` : ''}`],
     ['world', 'Lieux'],
+    ['hrp', `HRP${hrpUnread ? ` (${hrpUnread})` : ''}`],
     ['mine', 'Mes persos'],
     ['all', 'Annuaire'],
     ...(isStaff
@@ -141,6 +149,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
           onNavigate={(locationId, sceneId) => to({ page: 'world', locationId, sceneId }, { internal: true })}
           universeName={view.universe.name} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
       )}
+      {page === 'hrp' && <HrpPanel channelId={route.channelId} isStaff={isStaff} onSelect={(channelId) => to({ page: 'hrp', channelId })} />}
       {(['mine', 'all', 'queue'] as const).map(
         (p) =>
           page === p && (

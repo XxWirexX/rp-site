@@ -7,6 +7,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  *   /                                   → choisir un univers
  *   /u/:slug                            → accueil de l'univers
  *   /u/:slug/lieux[/:lieu[/scenes/:scene]]
+ *   /u/:slug/hrp[/:salon]
  *   /u/:slug/persos[/nouveau | /:perso]  → mes persos
  *   /u/:slug/annuaire[/:perso]   /validation[/:perso]
  *   /u/:slug/staff  /reglages  /profil
@@ -18,7 +19,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  *   met juste l'URL à jour, sans être reconstruit (il garde ses formulaires ouverts).
  */
 
-export type Page = 'home' | 'world' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
+export type Page = 'home' | 'world' | 'hrp' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
 
 export type Route = {
   slug: string | null;
@@ -27,10 +28,12 @@ export type Route = {
   sceneId?: string;
   characterId?: string;
   newCharacter?: boolean;
+  channelId?: string;
 };
 
 const SEGMENTS: Record<Exclude<Page, 'home'>, string> = {
   world: 'lieux',
+  hrp: 'hrp',
   mine: 'persos',
   all: 'annuaire',
   queue: 'validation',
@@ -48,6 +51,7 @@ export function parseRoute(pathname: string): Route {
   const page = segment ? PAGES[segment] : 'home';
   if (!page) return { slug, page: 'home' };
   if (page === 'world') return { slug, page, locationId: id(a), sceneId: b === 'scenes' ? id(c) : undefined };
+  if (page === 'hrp') return { slug, page, channelId: id(a) };
   if (page === 'mine' && a === 'nouveau') return { slug, page, newCharacter: true };
   if (page === 'mine' || page === 'all' || page === 'queue') return { slug, page, characterId: id(a) };
   return { slug, page };
@@ -62,6 +66,7 @@ export function routePath(r: Route): string {
     path += `/${r.locationId}`;
     if (r.sceneId) path += `/scenes/${r.sceneId}`;
   }
+  if (r.page === 'hrp' && r.channelId) path += `/${r.channelId}`;
   if (r.page === 'mine' && r.newCharacter) path += '/nouveau';
   else if (r.characterId) path += `/${r.characterId}`;
   return path;
