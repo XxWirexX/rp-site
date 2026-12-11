@@ -6,3 +6,4 @@ export * from './notifications.js';
 export * from './staff.js';
 export * from './moderation.js';
 export * from './community.js';
+export * from './wiki.js';

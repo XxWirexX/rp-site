@@ -85,6 +85,12 @@ export function staffActionText(a: StaffAction): string {
       return `a supprimé le salon HRP ${t}`;
     case 'hrp.message.delete':
       return `a supprimé un message HRP de ${t}`;
+    case 'wiki.page.create':
+      return `a créé la page wiki ${t}`;
+    case 'wiki.page.update':
+      return `a modifié la page wiki ${t}`;
+    case 'wiki.page.delete':
+      return `a supprimé la page wiki ${t}`;
     case 'universe.update':
       return 'a modifié les réglages de l’univers';
     case 'universe.template':
