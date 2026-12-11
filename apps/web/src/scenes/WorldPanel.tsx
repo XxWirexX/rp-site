@@ -66,7 +66,9 @@ export function WorldPanel({
   mine,
   activeId,
   meId,
-  initialScene,
+  locationId,
+  sceneId: initialSceneId,
+  onNavigate,
 }: {
   /** Les lieux affichés sont ceux de cet univers (rappelé en titre). */
   universeName: string;
@@ -74,20 +76,31 @@ export function WorldPanel({
   mine: Character[];
   activeId: string | null;
   meId: string;
-  /** Ouvrir directement cette scène (depuis l'accueil ou une notification). */
-  initialScene?: { id: string; locationId: string };
+  /** Le lieu et la scène à ouvrir (lus dans l'URL). */
+  locationId?: string;
+  sceneId?: string;
+  /** Prévient quand on change de lieu ou de scène, pour mettre l'URL à jour. */
+  onNavigate: (locationId?: string, sceneId?: string) => void;
 }) {
   const queryClient = useQueryClient();
   const locations = useQuery({ queryKey: ['locations'], queryFn: fetchLocations });
   // Qui est là, lieu par lieu : rafraîchi toutes les 20 s tant que l'onglet est ouvert.
   const presence = useQuery({ queryKey: ['locations', 'presence'], queryFn: fetchLocationPresence, refetchInterval: 20_000 });
-  const [selectedId, setSelectedId] = useState<string | null>(initialScene?.locationId ?? null);
-  const [sceneId, setSceneId] = useState<string | null>(initialScene?.id ?? null);
+  const [selectedId, setSelected] = useState<string | null>(locationId ?? null);
+  const [sceneId, setScene] = useState<string | null>(initialSceneId ?? null);
+  const setSelectedId = (id: string | null) => {
+    setSelected(id);
+    onNavigate(id ?? undefined);
+  };
   const [mode, setMode] = useState<Mode>({ kind: 'view' });
   const all = locations.data ?? [];
   const tree = buildLocationTree(all);
   const selected: Location | undefined = all.find((l) => l.id === selectedId) ?? (selectedId ? undefined : tree[0]);
   const scenes = useQuery({ queryKey: ['scenes', selected?.id], queryFn: () => fetchScenes(selected!.id), enabled: Boolean(selected) });
+  const setSceneId = (id: string | null) => {
+    setScene(id);
+    onNavigate(selected?.id, id ?? undefined);
+  };
   const playable = mine.filter((c) => c.status === 'active' && c.reviewStatus === 'approved');
 
   const remove = useMutation({
