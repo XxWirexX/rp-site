@@ -1,6 +1,6 @@
 import { formatUntil, hasRole, type Me } from '@kataru/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { navigate, useRoute, type Page, type Route } from '../router';
 import { ApiError } from '../auth/api';
 import { ProfilePanel } from '../auth/ProfilePanel';
 import { DevZone } from '../dev/DevZone';
@@ -11,22 +11,22 @@ import { useNotifications } from '../notifications/useNotifications';
 import { WorldPanel } from '../scenes/WorldPanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
-import { fetchMyCharacters, fetchReviewQueue, fetchUniverse } from './api';
+import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
 import { TemplateEditor } from './TemplateEditor';
 import { UniverseSettings } from './UniverseSettings';
 
-type Tab = 'home' | 'world' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
+type Tab = Page;
 
 /** L'application une fois connecté : barre du haut avec le sélecteur de perso, puis les onglets. */
 export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const universe = useQuery({ queryKey: ['universe'], queryFn: fetchUniverse });
   const mine = useQuery({ queryKey: ['characters', 'mine'], queryFn: fetchMyCharacters });
-  const [tab, setTab] = useState<Tab>('home');
-  /**
-   * Où ouvrir l'onglet suivant (une scène, une fiche). `n` change à chaque
-   * navigation : il sert de `key`, ce qui remonte le panneau avec ce point de départ.
-   */
-  const [target, setTarget] = useState<{ n: number; scene?: { id: string; locationId: string }; character?: CharacterMode }>({ n: 0 });
+  // L'onglet et ce qu'il montre viennent de l'URL (voir router.ts). `version` change
+  // à chaque navigation externe : en `key`, il reconstruit le panneau depuis l'URL.
+  const { route, version } = useRoute();
+  const tab = route.page;
+  const slug = route.slug!;
+  const to = (r: Omit<Route, 'slug'>, opts?: { internal?: boolean }) => navigate({ slug, ...r }, opts);
   const notifications = useNotifications();
   const isStaff = universe.data ? hasRole(universe.data.myRole, 'mj') : false;
   // Le compteur de l'onglet Validation (staff seulement).
@@ -38,9 +38,19 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   if (universe.isError) {
     // Univers supprimé, ou dont je ne suis plus membre : retour au catalogue.
     const lost = universe.error instanceof ApiError && (universe.error.status === 403 || universe.error.status === 404);
+    // 403 : l'univers existe mais je n'en suis pas membre (lien partagé) : je peux le rejoindre.
+    const notMember = universe.error instanceof ApiError && universe.error.status === 403;
     return (
       <div className="space-y-2">
-        <p className="text-red-400">{lost ? 'Cet univers n’est plus accessible.' : universe.error.message}</p>
+        <p className="text-red-400">{notMember ? 'Tu n’es pas encore membre de cet univers.' : lost ? 'Cet univers n’est plus accessible.' : universe.error.message}</p>
+        {notMember && (
+          <button
+            onClick={() => void joinUniverse(slug).then(() => universe.refetch())}
+            className="mr-2 rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-stone-950 hover:bg-amber-500"
+          >
+            Rejoindre l’univers
+          </button>
+        )}
         <button onClick={onSwitch} className="rounded border border-stone-700 px-3 py-1.5 text-sm hover:bg-stone-900">
           Voir les univers
         </button>
@@ -50,20 +60,23 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
 
   const view = universe.data;
   const go: Go = {
-    scene: (scene) => {
-      setTarget((t) => ({ n: t.n + 1, scene }));
-      setTab('world');
-    },
-    characters: (character) => {
-      setTarget((t) => ({ n: t.n + 1, character }));
-      setTab('mine');
-    },
-    world: () => {
-      setTarget((t) => ({ n: t.n + 1 }));
-      setTab('world');
-    },
-    universe: () => setTab(view.myRole === 'player' ? 'home' : 'universe'),
+    scene: (scene) => to({ page: 'world', locationId: scene.locationId, sceneId: scene.id }),
+    characters: (character) =>
+      to({ page: 'mine', newCharacter: character?.kind === 'new', characterId: character && 'id' in character ? character.id : undefined }),
+    world: () => to({ page: 'world' }),
+    universe: () => to({ page: view.myRole === 'player' ? 'home' : 'universe' }),
   };
+  // Un onglet du staff ouvert par un joueur (lien partagé) : retour à l'accueil.
+  const allowed = isStaff || !['queue', 'staff', 'universe'].includes(tab);
+  const page: Tab = allowed ? tab : 'home';
+  /** Le mode d'ouverture d'un panneau de persos, lu dans l'URL. */
+  const characterMode: CharacterMode | undefined = route.newCharacter
+    ? { kind: 'new' }
+    : route.characterId
+      ? { kind: 'view', id: route.characterId }
+      : undefined;
+  const onCharacterMode = (p: 'mine' | 'all' | 'queue') => (m: CharacterMode) =>
+    to({ page: p, newCharacter: m.kind === 'new', characterId: 'id' in m ? m.id : undefined }, { internal: true });
   const tabs: [Tab, string][] = [
     ['home', `Accueil${notifications.unread ? ` (${notifications.unread})` : ''}`],
     ['world', 'Lieux'],
@@ -109,34 +122,39 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
         {tabs.map(([id, label]) => (
           <button
             key={id}
-            onClick={() => {
-              if (id !== tab) setTarget((t) => ({ n: t.n + 1 }));
-              setTab(id);
-            }}
-            className={`px-3 py-2 text-sm ${tab === id ? 'border-b-2 border-amber-500 text-stone-100' : 'text-stone-400 hover:text-stone-200'}`}
+            onClick={() => to({ page: id })}
+            className={`px-3 py-2 text-sm ${page === id ? 'border-b-2 border-amber-500 text-stone-100' : 'text-stone-400 hover:text-stone-200'}`}
           >
             {label}
           </button>
         ))}
       </nav>
 
-      {tab === 'home' && (
+      {page === 'home' && (
         <HomePanel view={view} mine={mine.data ?? []} isStaff={isStaff} notifications={notifications.page} markRead={notifications.markRead} go={go} />
       )}
-      {tab === 'world' && (
-        <WorldPanel key={target.n} universeName={view.universe.name} initialScene={target.scene} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
+      {page === 'world' && (
+        <WorldPanel
+          key={version}
+          locationId={route.locationId}
+          sceneId={route.sceneId}
+          onNavigate={(locationId, sceneId) => to({ page: 'world', locationId, sceneId }, { internal: true })}
+          universeName={view.universe.name} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
       )}
-      {tab === 'mine' && <CharactersPanel key={`mine:${target.n}`} initial={target.character} view={view} scope="mine" meId={me.id} />}
-      {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" meId={me.id} />}
-      {tab === 'queue' && <CharactersPanel key="queue" view={view} scope="queue" meId={me.id} />}
-      {tab === 'staff' && <StaffPanel isAdmin={view.myRole === 'admin'} meId={me.id} onOpenScene={go.scene} />}
-      {tab === 'universe' && (
+      {(['mine', 'all', 'queue'] as const).map(
+        (p) =>
+          page === p && (
+            <CharactersPanel key={`${p}:${version}`} initial={characterMode} onModeChange={onCharacterMode(p)} view={view} scope={p} meId={me.id} />
+          ),
+      )}
+      {page === 'staff' && <StaffPanel isAdmin={view.myRole === 'admin'} meId={me.id} onOpenScene={go.scene} />}
+      {page === 'universe' && (
         <>
           {view.myRole === 'admin' && <UniverseSettings view={view} />}
           <TemplateEditor template={view.universe.sheetTemplate} />
         </>
       )}
-      {tab === 'profile' && (
+      {page === 'profile' && (
         <>
           <ProfilePanel me={me} />
           <DevZone />

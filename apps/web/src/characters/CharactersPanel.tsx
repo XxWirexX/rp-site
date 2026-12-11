@@ -58,10 +58,27 @@ function ReviewBanner({ c }: { c: Character }) {
  * « Mes persos », l'annuaire, ou la file de validation du staff :
  * une liste, la fiche d'un perso, et son formulaire.
  */
-export function CharactersPanel({ view, scope, meId, initial }: { view: UniverseView; scope: Scope; meId: string; initial?: Mode }) {
+export function CharactersPanel({
+  view,
+  scope,
+  meId,
+  initial,
+  onModeChange,
+}: {
+  view: UniverseView;
+  scope: Scope;
+  meId: string;
+  initial?: Mode;
+  /** Prévient à chaque changement (liste, fiche, édition), pour mettre l'URL à jour. */
+  onModeChange?: (mode: Mode) => void;
+}) {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['characters', scope], queryFn: fetchers[scope] });
-  const [mode, setMode] = useState<Mode>(initial ?? { kind: 'list' });
+  const [mode, setModeState] = useState<Mode>(initial ?? { kind: 'list' });
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    onModeChange?.(m);
+  };
   // Garde le perso ouvert même s'il sort de la liste (ex. validé, il quitte la file).
   const [opened, setOpened] = useState<Character | null>(null);
   const { universe, myRole } = view;

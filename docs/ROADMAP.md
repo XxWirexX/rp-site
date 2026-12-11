@@ -82,13 +82,13 @@ Règle de conception dès le MVP : même avec un seul univers, chaque donnée ap
 Fait et déployé : comptes (email + Discord), univers et fiches configurables, persos et recrutement, lieux et scènes, posts et dés, temps réel.
 Aussi fait : notifications in-app, mentions `@Perso`, file « à toi de répondre », accueil « Premiers pas » (PR 9), plusieurs univers (PR 11).
 Aussi fait : onglet Staff (rôles, journal du staff), narrateur et PNJ (PR 12).
-En cours (PR 13) : signalement d'un post, sanctions (avertissement, suspension en lecture seule).
+Aussi fait : signalements et sanctions (PR 13).
+En cours (PR 14) : une URL par page (lien direct vers une scène, une fiche, un onglet ; bouton retour du navigateur).
 
 Reste pour le MVP, dans l'ordre prévu :
 1. Notifications par email (BullMQ + SMTP), réglables par joueur
-2. URL par page (router) : lien direct vers une scène, une fiche
-3. Espace HRP (annonces, discussion) et messages privés
-4. Wiki, recherche, sauvegardes
+2. Espace HRP (annonces, discussion) et messages privés
+3. Wiki, recherche, sauvegardes
 
 ## Chantier UX/UI (une fois la base fonctionnelle solide)
 
