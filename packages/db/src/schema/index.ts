@@ -2,3 +2,4 @@ export * from './universes.js';
 export * from './users.js';
 export * from './characters.js';
 export * from './scenes.js';
+export * from './notifications.js';

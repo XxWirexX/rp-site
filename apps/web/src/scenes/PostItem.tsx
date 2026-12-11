@@ -116,9 +116,9 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
             </div>
           </div>
         ) : post.kind === 'ic' ? (
-          <RichText text={post.body} color={who?.color} />
+          <RichText text={post.body} color={who?.color} mentions={post.mentions} />
         ) : (
-          <p className="whitespace-pre-wrap break-words text-stone-300">{post.body}</p>
+          <RichText text={post.body} plain mentions={post.mentions} />
         )}
         {history && <Revisions post={post} />}
         {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}

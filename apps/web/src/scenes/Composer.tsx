@@ -1,6 +1,7 @@
 import { parseDice, type Character, type CreatePostInput, type Post } from '@kataru/shared';
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { fetchCharacters } from '../universe/api';
 import { inputClass } from '../auth/Field';
 import { signalTyping } from '../realtime/useSceneRealtime';
 import { createPost, type Channel } from './api';
@@ -10,6 +11,12 @@ import { FORMAT_HELP } from './RichText';
 function readRoll(text: string): { formula: string; label: string } | null {
   const m = /^\/(?:roll|r)\s+(\S+)\s*(.*)$/is.exec(text.trim());
   return m ? { formula: m[1]!, label: m[2]!.trim() } : null;
+}
+
+/** Le `@début de nom` juste avant le curseur, s'il y en a un. */
+function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
+  const m = /(^|\s)@([^@\n]{0,30})$/u.exec(text.slice(0, caret));
+  return m ? { start: caret - m[2]!.length - 1, query: m[2]!.toLocaleLowerCase('fr') } : null;
 }
 
 /**
@@ -35,6 +42,28 @@ export function Composer({
   const draftKey = `kataru:draft:${sceneId}:${channel}`;
   const [text, setText] = useState(() => localStorage.getItem(draftKey) ?? '');
   const [characterId, setCharacterId] = useState(playable.find((c) => c.id === activeId)?.id ?? playable[0]?.id ?? '');
+  const area = useRef<HTMLTextAreaElement>(null);
+  const [caret, setCaret] = useState(0);
+  // Les persos qu'on peut mentionner : l'annuaire (déjà en cache la plupart du temps).
+  const directory = useQuery({ queryKey: ['characters', 'all'], queryFn: fetchCharacters, staleTime: 60_000 });
+  const mention = mentionQuery(text, caret);
+  const suggestions = mention
+    ? (directory.data ?? [])
+        .filter((c) => c.status === 'active' && c.name.toLocaleLowerCase('fr').startsWith(mention.query))
+        .slice(0, 6)
+    : [];
+
+  function insertMention(name: string) {
+    if (!mention) return;
+    const next = `${text.slice(0, mention.start)}@${name} ${text.slice(caret)}`;
+    const pos = mention.start + name.length + 2;
+    setText(next);
+    setCaret(pos);
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(pos, pos);
+    });
+  }
 
   useEffect(() => {
     if (text) localStorage.setItem(draftKey, text);
@@ -66,6 +95,12 @@ export function Composer({
     if (canSend) send.mutate();
   }
   function onKeyDown(e: KeyboardEvent) {
+    // Tab : prend la première suggestion de mention.
+    if (e.key === 'Tab' && suggestions[0]) {
+      e.preventDefault();
+      insertMention(suggestions[0].name);
+      return;
+    }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSubmit();
   }
 
@@ -96,16 +131,40 @@ export function Composer({
         </div>
       )}
       <textarea
+        ref={area}
         rows={4}
         value={text}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onChange={(e) => {
           setText(e.target.value);
+          setCaret(e.target.selectionStart);
           if (e.target.value.trim() && !readRoll(e.target.value)) signalTyping(sceneId, channel, channel === 'story' ? characterId || null : null);
         }}
         onKeyDown={onKeyDown}
-        placeholder={channel === 'story' ? 'Écris ton post…' : 'Message hors RP pour les autres joueurs…'}
+        placeholder={
+          channel === 'story'
+            ? 'Écris ce que fait et dit ton perso… (@Nom pour mentionner un perso)'
+            : 'Message hors RP pour les autres joueurs…'
+        }
         className={inputClass}
       />
+      {suggestions.length > 0 && (
+        <ul className="flex flex-wrap gap-1 text-sm" aria-label="Mentionner un perso">
+          {suggestions.map((c, i) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => insertMention(c.name)}
+                className={`rounded border px-2 py-0.5 ${i === 0 ? 'border-amber-600' : 'border-stone-700'} hover:border-amber-500`}
+                style={c.color ? { color: c.color } : undefined}
+              >
+                @{c.name}
+                {i === 0 && <span className="ml-1 text-xs text-stone-500">Tab</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-stone-500">
           {channel === 'story' ? FORMAT_HELP : 'Les coulisses : organisation, questions, HRP.'} · Ctrl+Entrée pour envoyer

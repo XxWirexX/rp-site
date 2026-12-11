@@ -107,6 +107,11 @@ export const scenePosts = pgTable(
     kind: text('kind').$type<'ic' | 'ooc' | 'roll'>().notNull(),
     body: text('body').notNull().default(''),
     roll: jsonb('roll').$type<DiceRollJson>(),
+    /** Persos mentionnés (@Nom) dans le texte, reconnus par le serveur à l'écriture. */
+    mentions: uuid('mentions')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     editedAt: timestamp('edited_at', { withTimezone: true }),
     /** Suppression douce : le post reste en base (modération), son texte n'est plus servi. */

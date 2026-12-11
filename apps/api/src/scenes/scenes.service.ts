@@ -9,7 +9,8 @@ import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import type { CreateSceneBody } from './scenes.controller.js';
 import { LocationsService } from './locations.service.js';
-import { SceneEvents } from './scene-events.js';
+import { SceneEvents, type SceneInvitedEvent } from './scene-events.js';
+import { UniversesService } from '../universes/universes.service.js';
 
 /**
  * Les scènes : qui peut les voir, les créer, les gérer, et qui y participe.
@@ -25,10 +26,11 @@ export class ScenesService {
     private readonly locations: LocationsService,
     private readonly characters: CharactersService,
     private readonly users: UsersService,
+    private readonly universes: UniversesService,
     private readonly events: EventEmitter2,
   ) {}
 
-  async list(ctx: UniverseContext, filter: { locationId?: string; status?: 'ongoing' | 'ended' }): Promise<Scene[]> {
+  async list(ctx: UniverseContext, filter: { locationId?: string; status?: 'ongoing' | 'ended'; mine?: boolean }): Promise<Scene[]> {
     const rows = await this.db
       .select()
       .from(scenes)
@@ -38,10 +40,44 @@ export class ScenesService {
           this.visibleTo(ctx),
           filter.locationId ? eq(scenes.locationId, filter.locationId) : undefined,
           filter.status ? eq(scenes.status, filter.status) : undefined,
+          filter.mine ? this.iParticipate(ctx.member.userId) : undefined,
         ),
       )
       .orderBy(sql`${scenes.lastPostAt} desc nulls last`, desc(scenes.createdAt))
       .limit(200);
+    return this.toDtos(ctx, rows);
+  }
+
+  /**
+   * La file « à toi de répondre » : les scènes en cours où je joue, et dont
+   * le dernier post du récit (hors suppressions) n'est pas de moi.
+   * La sous-requête `last_author` prend, pour chaque scène, l'auteur du post le
+   * plus récent ; Postgres la calcule scène par scène grâce à l'index (scene_id, created_at).
+   */
+  async toReply(ctx: UniverseContext): Promise<Scene[]> {
+    const me = ctx.member.userId;
+    const lastAuthor = sql`(
+      select ${scenePosts.authorId} from ${scenePosts}
+      where ${scenePosts.sceneId} = ${scenes.id}
+        and ${scenePosts.kind} in ('ic', 'roll')
+        and ${scenePosts.deletedAt} is null
+      order by ${scenePosts.createdAt} desc, ${scenePosts.id} desc
+      limit 1
+    )`;
+    const rows = await this.db
+      .select()
+      .from(scenes)
+      .where(
+        and(
+          eq(scenes.universeId, ctx.universe.id),
+          eq(scenes.status, 'ongoing'),
+          this.iParticipate(me),
+          sql`${lastAuthor} is distinct from ${me}::uuid`,
+          sql`${lastAuthor} is not null`,
+        ),
+      )
+      .orderBy(sql`${scenes.lastPostAt} desc nulls last`)
+      .limit(100);
     return this.toDtos(ctx, rows);
   }
 
@@ -89,6 +125,7 @@ export class ScenesService {
       }
       return scene!;
     });
+    if (invited.length > 0) this.emitInvited(ctx, row.id, invited.map((c) => c.id));
     return this.get(ctx, row.id);
   }
 
@@ -111,11 +148,13 @@ export class ScenesService {
   async addParticipant(ctx: UniverseContext, id: string, characterId: string): Promise<Scene> {
     await this.findManageable(ctx, id);
     const c = await this.characters.findInvitable(ctx, characterId);
-    await this.db
+    const added = await this.db
       .insert(sceneParticipants)
       .values({ sceneId: id, characterId: c.id, userId: c.ownerId })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning();
     this.events.emit(SceneEvents.updated, { sceneId: id });
+    if (added.length > 0) this.emitInvited(ctx, id, [c.id]);
     return this.get(ctx, id);
   }
 
@@ -168,11 +207,54 @@ export class ScenesService {
     return Boolean(found);
   }
 
+  /** Les joueurs, parmi `userIds`, qui peuvent lire cette scène (pour ne pas notifier hors de la scène privée). */
+  async readers(sceneId: string, universeId: string, userIds: string[]): Promise<Set<string>> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) return new Set();
+    const scene = await this.db.query.scenes.findFirst({ where: eq(scenes.id, sceneId) });
+    if (!scene) return new Set();
+    if (scene.visibility === 'open') return new Set(unique);
+    const [participants, roles] = await Promise.all([
+      this.db
+        .selectDistinct({ userId: sceneParticipants.userId })
+        .from(sceneParticipants)
+        .where(and(eq(sceneParticipants.sceneId, sceneId), inArray(sceneParticipants.userId, unique))),
+      this.universes.roles(universeId, unique),
+    ]);
+    const ok = new Set(participants.map((p) => p.userId));
+    for (const [userId, role] of roles) if (hasRole(role, 'mj')) ok.add(userId);
+    return ok;
+  }
+
+  /** Les joueurs qui ont un perso dans la scène. */
+  async participantUserIds(sceneId: string): Promise<string[]> {
+    const rows = await this.db
+      .selectDistinct({ userId: sceneParticipants.userId })
+      .from(sceneParticipants)
+      .where(eq(sceneParticipants.sceneId, sceneId));
+    return rows.map((r) => r.userId);
+  }
+
   async touch(sceneId: string, at: Date): Promise<void> {
     await this.db.update(scenes).set({ lastPostAt: at }).where(eq(scenes.id, sceneId));
   }
 
   // ── Interne ────────────────────────────────────────────────────────────────
+
+  private emitInvited(ctx: UniverseContext, sceneId: string, characterIds: string[]) {
+    const event: SceneInvitedEvent = { universeId: ctx.universe.id, sceneId, actorId: ctx.member.userId, characterIds };
+    this.events.emit(SceneEvents.invited, event);
+  }
+
+  /** « J'ai un perso dans cette scène », en sous-requête. */
+  private iParticipate(userId: string): SQL {
+    return exists(
+      this.db
+        .select({ one: sql`1` })
+        .from(sceneParticipants)
+        .where(and(eq(sceneParticipants.sceneId, scenes.id), eq(sceneParticipants.userId, userId))),
+    );
+  }
 
   private async findManageable(ctx: UniverseContext, id: string): Promise<SceneRow> {
     const row = await this.findReadable(ctx, id);
@@ -186,15 +268,7 @@ export class ScenesService {
    */
   private visibleTo(ctx: UniverseContext): SQL | undefined {
     if (this.isStaff(ctx)) return undefined;
-    return or(
-      eq(scenes.visibility, 'open'),
-      exists(
-        this.db
-          .select({ one: sql`1` })
-          .from(sceneParticipants)
-          .where(and(eq(sceneParticipants.sceneId, scenes.id), eq(sceneParticipants.userId, ctx.member.userId))),
-      ),
-    );
+    return or(eq(scenes.visibility, 'open'), this.iParticipate(ctx.member.userId));
   }
 
   private async toDtos(ctx: UniverseContext, rows: SceneRow[]): Promise<Scene[]> {
