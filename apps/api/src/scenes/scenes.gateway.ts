@@ -19,6 +19,7 @@ import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
+import { DirectMessageEvents, type DmMessageSavedEvent } from '../community/direct-messages.service.js';
 import { CommunityEvents, type HrpMessageSavedEvent } from '../community/community.service.js';
 import { NotificationEvents, type NotificationCreatedEvent } from '../notifications/notifications.service.js';
 import { PresenceService } from './presence.service.js';
@@ -163,6 +164,12 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   @OnEvent(CommunityEvents.messageSaved)
   onHrpMessage({ userIds, message }: HrpMessageSavedEvent) {
     if (userIds.length > 0) this.server.to(userIds.map(userRoom)).emit('hrp:message', message);
+  }
+
+  /** Un message privé : poussé aux seuls participants de la conversation. */
+  @OnEvent(DirectMessageEvents.saved)
+  onDmMessage({ userIds, message }: DmMessageSavedEvent) {
+    if (userIds.length > 0) this.server.to(userIds.map(userRoom)).emit('dm:message', message);
   }
 
   @OnEvent(SceneEvents.updated)

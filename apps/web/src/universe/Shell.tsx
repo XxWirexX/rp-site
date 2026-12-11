@@ -9,8 +9,9 @@ import { CharactersPanel, type Mode as CharacterMode } from '../characters/Chara
 import { HomePanel, type Go } from '../home/HomePanel';
 import { useNotifications } from '../notifications/useNotifications';
 import { WorldPanel } from '../scenes/WorldPanel';
-import { fetchChannels } from '../community/api';
+import { fetchChannels, fetchConversations } from '../community/api';
 import { HrpPanel, useHrpRealtime } from '../community/HrpPanel';
+import { MessagesPanel, useDmRealtime } from '../community/MessagesPanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
@@ -39,6 +40,9 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const hrp = useQuery({ queryKey: ['hrp', 'channels'], queryFn: fetchChannels, enabled: universe.isSuccess });
   const hrpUnread = (hrp.data ?? []).reduce((n, c) => n + c.unread, 0);
   useHrpRealtime(me.id, isStaff);
+  const dms = useQuery({ queryKey: ['dm', 'conversations'], queryFn: fetchConversations, enabled: universe.isSuccess });
+  const dmUnread = (dms.data ?? []).reduce((n, c) => n + c.unread, 0);
+  useDmRealtime(me.id);
 
   if (universe.isPending) return <p className="text-stone-400">Chargement de l’univers…</p>;
   if (universe.isError) {
@@ -88,6 +92,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
     ['home', `Accueil${notifications.unread ? ` (${notifications.unread})` : ''}`],
     ['world', 'Lieux'],
     ['hrp', `HRP${hrpUnread ? ` (${hrpUnread})` : ''}`],
+    ['messages', `Messages${dmUnread ? ` (${dmUnread})` : ''}`],
     ['mine', 'Mes persos'],
     ['all', 'Annuaire'],
     ...(isStaff
@@ -149,11 +154,20 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
           onNavigate={(locationId, sceneId) => to({ page: 'world', locationId, sceneId }, { internal: true })}
           universeName={view.universe.name} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
       )}
+      {page === 'messages' && (
+        <MessagesPanel
+          meId={me.id}
+          conversationId={route.conversationId}
+          dmTo={route.dmTo}
+          onSelect={(conversationId) => to({ page: 'messages', conversationId })}
+          onNew={() => to({ page: 'messages', dmTo: '' })}
+        />
+      )}
       {page === 'hrp' && <HrpPanel channelId={route.channelId} isStaff={isStaff} onSelect={(channelId) => to({ page: 'hrp', channelId })} />}
       {(['mine', 'all', 'queue'] as const).map(
         (p) =>
           page === p && (
-            <CharactersPanel key={`${p}:${version}`} initial={characterMode} onModeChange={onCharacterMode(p)} view={view} scope={p} meId={me.id} />
+            <CharactersPanel key={`${p}:${version}`} initial={characterMode} onModeChange={onCharacterMode(p)} onMessage={(dmTo) => to({ page: 'messages', dmTo })} view={view} scope={p} meId={me.id} />
           ),
       )}
       {page === 'staff' && <StaffPanel isAdmin={view.myRole === 'admin'} meId={me.id} onOpenScene={go.scene} />}
