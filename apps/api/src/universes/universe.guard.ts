@@ -1,8 +1,8 @@
 import { ForbiddenException, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { hasRole, UNIVERSE_HEADER } from '@kataru/shared';
-import { RequireRole, type UniverseRequest } from './universe-context.js';
-import { UniversesService } from './universes.service.js';
+import { AllowWhileSuspended, RequireRole, type UniverseRequest } from './universe-context.js';
+import { isSuspended, UniversesService } from './universes.service.js';
 
 /**
  * Guard des routes « dans un univers ». Il passe *après* l'AuthGuard global
@@ -41,6 +41,12 @@ export class UniverseGuard implements CanActivate {
     const required = this.reflector.getAllAndOverride(RequireRole, [ctx.getHandler(), ctx.getClass()]);
     if (required && !hasRole(member.role, required)) {
       throw new ForbiddenException('Réservé au staff de l’univers');
+    }
+
+    // Suspendu : lecture seule (le staff n'est jamais suspendu, voir ModerationService).
+    if (isSuspended(member) && req.method !== 'GET' && !this.reflector.getAllAndOverride(AllowWhileSuspended, [ctx.getHandler(), ctx.getClass()])) {
+      const until = member.suspendedUntil!.toLocaleString('fr', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+      throw new ForbiddenException(`Tu es suspendu dans cet univers jusqu’au ${until} : lecture seule`);
     }
 
     req.universeContext = { universe, member };

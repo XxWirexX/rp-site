@@ -184,7 +184,7 @@ export class PostsService {
     return rows.map((r) => ({ body: r.body, replacedAt: r.replacedAt.toISOString() }));
   }
 
-  private async find(ctx: UniverseContext, sceneId: string, postId: string): Promise<ScenePostRow> {
+  async find(ctx: UniverseContext, sceneId: string, postId: string): Promise<ScenePostRow> {
     await this.scenes.findReadable(ctx, sceneId);
     const post = await this.db.query.scenePosts.findFirst({
       where: and(eq(scenePosts.id, postId), eq(scenePosts.sceneId, sceneId)),

@@ -48,6 +48,8 @@ export const fetchPosts = async (sceneId: string, channel: Channel, before?: str
   postPageSchema.parse(
     await request(`/scenes/${sceneId}/posts?channel=${channel}${before ? `&before=${before}` : ''}`),
   );
+export const reportPost = (sceneId: string, postId: string, reason: string) =>
+  request(`/scenes/${sceneId}/posts/${postId}/report`, json('POST', { reason }));
 export const createPost = async (sceneId: string, input: CreatePostInput) =>
   postSchema.parse(await request(`/scenes/${sceneId}/posts`, json('POST', input)));
 export const updatePost = async (sceneId: string, postId: string, body: string) =>

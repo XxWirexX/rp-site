@@ -1,7 +1,8 @@
-import { ROLE_LABELS, staffActionText, UNIVERSE_ROLES, type Member, type UniverseRole } from '@kataru/shared';
+import { formatUntil, ROLE_LABELS, staffActionText, UNIVERSE_ROLES, type Member, type UniverseRole } from '@kataru/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { fetchJournal, fetchMembers, setMemberRole } from './api';
+import { Reports, SanctionBox } from './Moderation';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('fr', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -17,6 +18,7 @@ function Members({ isAdmin, meId }: { isAdmin: boolean; meId: string }) {
   const queryClient = useQueryClient();
   const members = useQuery({ queryKey: ['staff', 'members'], queryFn: fetchMembers });
   const [filter, setFilter] = useState('');
+  const [sanctioning, setSanctioning] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: ({ userId, role }: { userId: string; role: UniverseRole }) => setMemberRole(userId, role),
     onSuccess: (list) => {
@@ -55,6 +57,12 @@ function Members({ isAdmin, meId }: { isAdmin: boolean; meId: string }) {
             <div className="min-w-0 flex-1">
               <p className="font-medium">
                 {m.user.displayName} <span className="text-sm text-stone-500">@{m.user.username}</span>
+                {m.suspendedUntil && <span className="ml-2 text-xs text-red-400">suspendu jusqu’au {formatUntil(m.suspendedUntil)}</span>}
+                {m.warnings > 0 && (
+                  <span className="ml-2 text-xs text-amber-400">
+                    {m.warnings} avertissement{m.warnings > 1 ? 's' : ''}
+                  </span>
+                )}
               </p>
               <p className="truncate text-xs text-stone-500">
                 {m.characters.length ? m.characters.join(', ') : 'aucun perso'} · arrivé le {when(m.joinedAt)}
@@ -79,6 +87,16 @@ function Members({ isAdmin, meId }: { isAdmin: boolean; meId: string }) {
               </select>
             ) : (
               <span className={`text-sm ${m.role === 'player' ? 'text-stone-400' : 'text-amber-400'}`}>{ROLE_LABELS[m.role]}</span>
+            )}
+            {m.role === 'player' && m.user.id !== meId && (
+              <button onClick={() => setSanctioning(sanctioning === m.user.id ? null : m.user.id)} className="text-xs text-stone-400 hover:text-red-300">
+                Sanctions
+              </button>
+            )}
+            {sanctioning === m.user.id && (
+              <div className="w-full">
+                <SanctionBox userId={m.user.id} />
+              </div>
             )}
           </li>
         ))}
@@ -122,11 +140,14 @@ function Journal() {
 }
 
 /** L'onglet Staff (MJ et admin). */
-export function StaffPanel({ isAdmin, meId }: { isAdmin: boolean; meId: string }) {
+export function StaffPanel({ isAdmin, meId, onOpenScene }: { isAdmin: boolean; meId: string; onOpenScene: (scene: { id: string; locationId: string }) => void }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Members isAdmin={isAdmin} meId={meId} />
-      <Journal />
+    <div className="space-y-4">
+      <Reports onOpenScene={onOpenScene} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Members isAdmin={isAdmin} meId={meId} />
+        <Journal />
+      </div>
     </div>
   );
 }

@@ -180,7 +180,7 @@ function SceneRow({ scene, onOpen, hint }: { scene: Scene; onOpen: () => void; h
 }
 
 function NotificationItem({ n, onOpen }: { n: Notification; onOpen: () => void }) {
-  const icon = { mention: '@', reply: '✎', invite: '✉', review: '✓' }[n.kind];
+  const icon = { mention: '@', reply: '✎', invite: '✉', review: '✓', warning: '!', suspension: '⛔', report: '⚑' }[n.kind];
   return (
     <li>
       <button onClick={onOpen} className={`flex w-full gap-3 rounded px-2 py-2 text-left hover:bg-stone-900 ${n.read ? 'text-stone-500' : ''}`}>

@@ -45,6 +45,8 @@ export const universeMembers = pgTable(
     role: text('role').$type<'player' | 'mj' | 'admin'>().notNull().default('player'),
     /** Pas de clé étrangère ici (characters référence déjà universes) : vérifié par le service. */
     activeCharacterId: uuid('active_character_id'),
+    /** Suspendu jusqu'à cette date (voir la table sanctions) : lecture seule dans l'univers. */
+    suspendedUntil: timestamp('suspended_until', { withTimezone: true }),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.universeId, t.userId] }), index('universe_members_user_idx').on(t.userId)],

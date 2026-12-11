@@ -14,6 +14,9 @@ export const memberSchema = z.object({
   joinedAt: z.string(),
   /** Persos vivants (actifs ou en pause). */
   characters: z.array(z.string()),
+  /** Suspendu jusqu'à cette date (lecture seule), sinon null. */
+  suspendedUntil: z.string().nullable(),
+  warnings: z.int(),
 });
 export type Member = z.infer<typeof memberSchema>;
 export const memberListSchema = z.array(memberSchema);
@@ -66,6 +69,14 @@ export function staffActionText(a: StaffAction): string {
       return `a modifié le lieu ${t}`;
     case 'location.delete':
       return `a supprimé le lieu ${t}`;
+    case 'report.dismiss':
+      return `a classé sans suite un signalement contre ${t}`;
+    case 'sanction.warning':
+      return `a averti ${t} : ${d.reason ?? ''}`;
+    case 'sanction.suspension':
+      return `a suspendu ${t} pour ${d.days} jour${Number(d.days) > 1 ? 's' : ''} : ${d.reason ?? ''}`;
+    case 'sanction.lift':
+      return `a levé la suspension de ${t}`;
     case 'universe.update':
       return 'a modifié les réglages de l’univers';
     case 'universe.template':

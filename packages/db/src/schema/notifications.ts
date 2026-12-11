@@ -10,7 +10,9 @@ import { users } from './users.js';
  * - `mention` : un de mes persos a été mentionné (@Nom) dans un post ;
  * - `reply` : quelqu'un a écrit dans une scène où je joue ;
  * - `invite` : un de mes persos a été invité dans une scène ;
- * - `review` : le staff a statué sur une de mes fiches.
+ * - `review` : le staff a statué sur une de mes fiches ;
+ * - `warning` / `suspension` : une sanction du staff (raison dans `detail`) ;
+ * - `report` : (staff) un post vient d'être signalé.
  *
  * Les réponses d'une même scène sont regroupées : tant que la notification
  * n'est pas lue, un nouveau post l'incrémente (`count`) au lieu d'en créer une autre.
@@ -26,7 +28,7 @@ export const notifications = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text('kind').$type<'mention' | 'reply' | 'invite' | 'review'>().notNull(),
+    kind: text('kind').$type<'mention' | 'reply' | 'invite' | 'review' | 'warning' | 'suspension' | 'report'>().notNull(),
     /** Qui a déclenché la notification (null si son compte a été supprimé). */
     actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
     sceneId: uuid('scene_id').references(() => scenes.id, { onDelete: 'cascade' }),

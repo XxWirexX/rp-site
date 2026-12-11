@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { createCharacterSchema, updateCharacterSchema, type Character } from '@kataru/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { Universe, type UniverseContext } from '../universes/universe-context.js';
+import { Universe, type UniverseContext, AllowWhileSuspended } from '../universes/universe-context.js';
 import { UniverseGuard } from '../universes/universe.guard.js';
 import { CharactersService } from './characters.service.js';
 
@@ -34,6 +34,7 @@ export class CharactersController {
 
   /** PUT /api/characters/active : le sélecteur de perso. */
   @Put('active')
+  @AllowWhileSuspended()
   @HttpCode(204)
   async select(
     @Universe() ctx: UniverseContext,

@@ -33,5 +33,7 @@ import { ScenesService } from './scenes.service.js';
   controllers: [LocationsController, ScenesController, PostsController],
   // Concept Nest : un gateway se déclare dans `providers`, comme un service.
   providers: [LocationsService, ScenesService, PostsService, PresenceService, ScenesGateway, SceneNotificationsListener],
+  // La modération (StaffModule) lit et supprime des posts signalés.
+  exports: [ScenesService, PostsService],
 })
 export class ScenesModule {}

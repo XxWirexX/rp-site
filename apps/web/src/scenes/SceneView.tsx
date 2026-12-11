@@ -11,7 +11,7 @@ import { PostItem } from './PostItem';
 import { upsertPost } from './posts-cache';
 import { useSceneRealtime, type Typist } from '../realtime/useSceneRealtime';
 
-function PostList({ sceneId, channel }: { sceneId: string; channel: Channel }) {
+function PostList({ sceneId, channel, meId }: { sceneId: string; channel: Channel; meId: string }) {
   const queryClient = useQueryClient();
   const key = ['posts', sceneId, channel];
   const posts = useInfiniteQuery({
@@ -38,7 +38,7 @@ function PostList({ sceneId, channel }: { sceneId: string; channel: Channel }) {
       )}
       <ol className="space-y-1">
         {list.map((p) => (
-          <PostItem key={p.id} post={p} onChange={onChange} />
+          <PostItem key={p.id} post={p} onChange={onChange} canReport={p.author?.id !== meId} />
         ))}
       </ol>
     </div>
@@ -214,7 +214,7 @@ export function SceneView({
         ))}
       </nav>
 
-      <PostList key={channel} sceneId={s.id} channel={channel} />
+      <PostList key={channel} sceneId={s.id} channel={channel} meId={meId} />
       <TypingLine typists={live.typists.filter((t) => t.channel === channel)} />
       <Composer key={`${s.id}:${channel}`} sceneId={s.id} channel={channel} playable={playable} activeId={activeId} isStaff={isStaff} disabled={disabled} onPosted={onPosted} />
     </section>
