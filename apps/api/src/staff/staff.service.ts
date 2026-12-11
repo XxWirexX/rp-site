@@ -7,6 +7,8 @@ import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
+import { isSuspended } from '../universes/universes.service.js';
+import { ModerationService } from './moderation.service.js';
 import { StaffLogService } from './staff-log.service.js';
 
 /** Les outils du staff : les membres et leurs rôles, le journal. */
@@ -18,18 +20,27 @@ export class StaffService {
     private readonly users: UsersService,
     private readonly characters: CharactersService,
     private readonly log: StaffLogService,
+    private readonly moderation: ModerationService,
   ) {}
 
   async members(ctx: UniverseContext): Promise<Member[]> {
     const rows = await this.universes.members(ctx.universe.id);
-    const [profiles, names] = await Promise.all([
+    const [profiles, names, warnings] = await Promise.all([
       this.users.publicProfiles(rows.map((r) => r.userId)),
       this.characters.namesByOwner(ctx.universe.id),
+      this.moderation.warningCounts(ctx.universe.id),
     ]);
     const rank: Record<UniverseRole, number> = { admin: 0, mj: 1, player: 2 };
     return rows
       .filter((r) => profiles.has(r.userId))
-      .map((r) => ({ user: profiles.get(r.userId)!, role: r.role, joinedAt: r.joinedAt.toISOString(), characters: names.get(r.userId) ?? [] }))
+      .map((r) => ({
+        user: profiles.get(r.userId)!,
+        role: r.role,
+        joinedAt: r.joinedAt.toISOString(),
+        characters: names.get(r.userId) ?? [],
+        suspendedUntil: isSuspended(r) ? r.suspendedUntil!.toISOString() : null,
+        warnings: warnings.get(r.userId) ?? 0,
+      }))
       .sort((a, b) => rank[a.role] - rank[b.role]);
   }
 

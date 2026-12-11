@@ -35,6 +35,8 @@ export const universeViewSchema = z.object({
   myRole: universeRoleSchema,
   /** Le perso sous lequel j'écris en ce moment (sélecteur), ou null. */
   activeCharacterId: z.uuid().nullable(),
+  /** Suspendu par le staff jusqu'à cette date : lecture seule. */
+  suspendedUntil: z.string().nullable(),
 });
 export type UniverseView = z.infer<typeof universeViewSchema>;
 

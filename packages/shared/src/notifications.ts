@@ -6,7 +6,7 @@ import { profileSchema } from './scenes.js';
  * Elles arrivent aussi en direct par Socket.IO (`notification:new`).
  */
 
-export const NOTIFICATION_KINDS = ['mention', 'reply', 'invite', 'review'] as const;
+export const NOTIFICATION_KINDS = ['mention', 'reply', 'invite', 'review', 'warning', 'suspension', 'report'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const notificationSchema = z.object({
@@ -53,6 +53,12 @@ export function notificationText(n: Notification): string {
       return n.count > 1 ? `${n.count} nouveaux posts dans ${scene}` : `${who} a écrit dans ${scene}`;
     case 'invite':
       return `${n.character?.name ?? 'Ton perso'} est invité dans ${scene}`;
+    case 'warning':
+      return `Avertissement du staff : ${n.detail ?? ''}`;
+    case 'suspension':
+      return `Tu es suspendu (lecture seule) : ${n.detail ?? ''}`;
+    case 'report':
+      return `${who} a signalé un post dans ${scene}`;
     case 'review': {
       const name = n.character?.name ?? 'ta fiche';
       const verdicts: Record<string, string> = {

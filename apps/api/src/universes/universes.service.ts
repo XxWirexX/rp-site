@@ -201,7 +201,12 @@ export class UniversesService {
   }
 
   view({ universe, member }: UniverseContext): UniverseView {
-    return { universe: this.toUniverse(universe), myRole: member.role, activeCharacterId: member.activeCharacterId };
+    return {
+      universe: this.toUniverse(universe),
+      myRole: member.role,
+      activeCharacterId: member.activeCharacterId,
+      suspendedUntil: isSuspended(member) ? member.suspendedUntil!.toISOString() : null,
+    };
   }
 
   async update(universeId: string, patch: UpdateUniverseInput): Promise<UniverseRow> {
@@ -226,12 +231,24 @@ export class UniversesService {
     return row!;
   }
 
+  async setSuspendedUntil(universeId: string, userId: string, until: Date | null): Promise<void> {
+    await this.db
+      .update(universeMembers)
+      .set({ suspendedUntil: until })
+      .where(and(eq(universeMembers.universeId, universeId), eq(universeMembers.userId, userId)));
+  }
+
   async setActiveCharacter(universeId: string, userId: string, characterId: string | null): Promise<void> {
     await this.db
       .update(universeMembers)
       .set({ activeCharacterId: characterId })
       .where(and(eq(universeMembers.universeId, universeId), eq(universeMembers.userId, userId)));
   }
+}
+
+/** Le membre est-il suspendu en ce moment ? */
+export function isSuspended(member: UniverseMember): boolean {
+  return member.suspendedUntil !== null && member.suspendedUntil > new Date();
 }
 
 /** « L'Ère des Shinobi ! » → « l-ere-des-shinobi ». */

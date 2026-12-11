@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { inputClass } from '../auth/Field';
 import { CharacterAvatar } from '../characters/CharacterAvatar';
-import { deletePost, fetchRevisions, updatePost } from './api';
+import { deletePost, fetchRevisions, reportPost, updatePost } from './api';
 import { RichText } from './RichText';
 
 const when = (iso: string) =>
@@ -24,8 +24,50 @@ function Revisions({ post }: { post: Post }) {
   );
 }
 
+/** Signaler un post au staff : une raison courte, envoyée discrètement. */
+function ReportForm({ post, onClose }: { post: Post; onClose: () => void }) {
+  const [reason, setReason] = useState('');
+  const send = useMutation({ mutationFn: () => reportPost(post.sceneId, post.id, reason) });
+  if (send.isSuccess) {
+    return (
+      <p className="mt-2 w-full text-sm text-emerald-400">
+        Merci, le staff a été prévenu.{' '}
+        <button onClick={onClose} className="text-stone-500 underline">
+          Fermer
+        </button>
+      </p>
+    );
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        send.mutate();
+      }}
+      className="mt-2 flex w-full flex-wrap items-center gap-2 text-sm"
+    >
+      <input
+        autoFocus
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={500}
+        placeholder="Qu’est-ce qui pose problème ? (seul le staff le verra)"
+        className="min-w-64 flex-1 rounded border border-stone-700 bg-stone-900 px-2 py-1"
+      />
+      <button disabled={reason.trim().length < 3 || send.isPending} className="rounded bg-red-800 px-3 py-1 text-red-50 disabled:opacity-50">
+        Signaler
+      </button>
+      <button type="button" onClick={onClose} className="text-stone-500 hover:text-stone-300">
+        Annuler
+      </button>
+      {send.isError && <p className="w-full text-red-400">{send.error.message}</p>}
+    </form>
+  );
+}
+
 /** Un post : en jeu (avatar et nom du perso), jet de dés, ou message HRP. */
-export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) => void }) {
+export function PostItem({ post, onChange, canReport = false }: { post: Post; onChange: (p: Post) => void; canReport?: boolean }) {
+  const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.body);
   const [history, setHistory] = useState(false);
@@ -51,7 +93,7 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
       )}
     </span>
   );
-  const actions = !editing && (post.canEdit || post.canDelete) && (
+  const actions = !editing && (post.canEdit || post.canDelete || canReport) && (
     <span className="ml-auto flex gap-2 text-xs text-stone-500 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
       {post.canEdit && (
         <button onClick={() => { setDraft(post.body); setEditing(true); }} className="hover:text-stone-200">
@@ -61,6 +103,11 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
       {post.canDelete && (
         <button onClick={() => window.confirm('Supprimer ce post ?') && remove.mutate()} className="hover:text-red-300">
           Supprimer
+        </button>
+      )}
+      {canReport && !post.deleted && (
+        <button onClick={() => setReporting(true)} className="hover:text-red-300" title="Signaler ce post au staff">
+          Signaler
         </button>
       )}
     </span>
@@ -73,7 +120,7 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
   if (post.kind === 'roll' && post.roll) {
     const { roll } = post;
     return (
-      <li className="group flex items-center gap-3 rounded border border-stone-800 bg-stone-900/50 px-3 py-2 text-sm">
+      <li className="group flex flex-wrap items-center gap-3 rounded border border-stone-800 bg-stone-900/50 px-3 py-2 text-sm">
         <span aria-hidden>🎲</span>
         <span>
           <span className="font-semibold" style={who?.color ? { color: who.color } : undefined}>{name}</span>
@@ -83,6 +130,7 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
         </span>
         {meta}
         {actions}
+        {reporting && <ReportForm post={post} onClose={() => setReporting(false)} />}
       </li>
     );
   }
@@ -98,6 +146,7 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
         </div>
         <RichText text={post.body} mentions={post.mentions} />
         {history && <Revisions post={post} />}
+        {reporting && <ReportForm post={post} onClose={() => setReporting(false)} />}
         {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}
       </li>
     );
@@ -140,6 +189,7 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
           <RichText text={post.body} plain mentions={post.mentions} />
         )}
         {history && <Revisions post={post} />}
+        {reporting && <ReportForm post={post} onClose={() => setReporting(false)} />}
         {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}
       </div>
     </li>

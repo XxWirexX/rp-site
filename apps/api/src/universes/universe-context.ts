@@ -24,6 +24,13 @@ export type UniverseRequest = AuthedRequest & { universeContext?: UniverseContex
 export const RequireRole = Reflector.createDecorator<UniverseRole>();
 
 /**
+ * Un joueur suspendu est en lecture seule : l'UniverseGuard refuse toutes ses
+ * requêtes qui écrivent (POST, PATCH, PUT, DELETE). `@AllowWhileSuspended()`
+ * fait une exception pour une route anodine (marquer ses notifications lues…).
+ */
+export const AllowWhileSuspended = Reflector.createDecorator<true>({ transform: () => true });
+
+/**
  * `@Universe() ctx: UniverseContext` dans un contrôleur protégé par
  * l'UniverseGuard donne l'univers courant et le membre (rôle, perso actif).
  */

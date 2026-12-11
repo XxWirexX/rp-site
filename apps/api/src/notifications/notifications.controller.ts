@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { markReadSchema, type MarkReadInput, type NotificationPage } from '@kataru/shared';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { Universe, type UniverseContext } from '../universes/universe-context.js';
+import { AllowWhileSuspended, Universe, type UniverseContext } from '../universes/universe-context.js';
 import { UniverseGuard } from '../universes/universe.guard.js';
 import { NotificationsService } from './notifications.service.js';
 
@@ -22,6 +22,7 @@ export class NotificationsController {
    */
   @Post('read')
   @HttpCode(200)
+  @AllowWhileSuspended()
   markRead(@Universe() ctx: UniverseContext, @Body(new ZodValidationPipe(markReadSchema)) body: MarkReadInput): Promise<NotificationPage> {
     return this.notifications.markRead(ctx, body);
   }

@@ -26,6 +26,8 @@ export function useNotifications() {
       else void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       void queryClient.invalidateQueries({ queryKey: ['scenes', 'to-reply'] });
       if (n.kind === 'review') void queryClient.invalidateQueries({ queryKey: ['characters'] });
+      if (n.kind === 'report') void queryClient.invalidateQueries({ queryKey: ['staff', 'reports'] });
+      if (n.kind === 'suspension') void queryClient.invalidateQueries({ queryKey: ['universe'] });
     };
     // Après une coupure réseau, on a pu en rater : on recharge.
     const onConnect = () => void queryClient.invalidateQueries({ queryKey: ['notifications'] });

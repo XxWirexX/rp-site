@@ -1,4 +1,4 @@
-import { hasRole, type Me } from '@kataru/shared';
+import { formatUntil, hasRole, type Me } from '@kataru/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError } from '../auth/api';
@@ -9,6 +9,7 @@ import { CharactersPanel, type Mode as CharacterMode } from '../characters/Chara
 import { HomePanel, type Go } from '../home/HomePanel';
 import { useNotifications } from '../notifications/useNotifications';
 import { WorldPanel } from '../scenes/WorldPanel';
+import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse } from './api';
 import { TemplateEditor } from './TemplateEditor';
@@ -30,6 +31,8 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const isStaff = universe.data ? hasRole(universe.data.myRole, 'mj') : false;
   // Le compteur de l'onglet Validation (staff seulement).
   const queue = useQuery({ queryKey: ['characters', 'queue'], queryFn: fetchReviewQueue, enabled: isStaff });
+  // Et celui de l'onglet Staff : les signalements à traiter.
+  const reports = useQuery({ queryKey: ['staff', 'reports', 'open'], queryFn: () => fetchReports('open'), enabled: isStaff });
 
   if (universe.isPending) return <p className="text-stone-400">Chargement de l’univers…</p>;
   if (universe.isError) {
@@ -69,7 +72,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
     ...(isStaff
       ? ([
           ['queue', `Validation${queue.data?.length ? ` (${queue.data.length})` : ''}`],
-          ['staff', 'Staff'],
+          ['staff', `Staff${reports.data?.length ? ` (${reports.data.length})` : ''}`],
           ['universe', 'Réglages de l’univers'],
         ] as [Tab, string][])
       : []),
@@ -95,6 +98,13 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
         <CharacterSelector mine={mine.data ?? []} activeId={view.activeCharacterId} />
       </header>
 
+      {view.suspendedUntil && (
+        <p className="rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
+          Le staff t’a suspendu dans cet univers jusqu’au {formatUntil(view.suspendedUntil)} : tu peux tout lire, mais plus rien écrire d’ici là. La raison est
+          dans tes notifications.
+        </p>
+      )}
+
       <nav className="flex gap-1 overflow-x-auto border-b border-stone-800">
         {tabs.map(([id, label]) => (
           <button
@@ -119,7 +129,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
       {tab === 'mine' && <CharactersPanel key={`mine:${target.n}`} initial={target.character} view={view} scope="mine" meId={me.id} />}
       {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" meId={me.id} />}
       {tab === 'queue' && <CharactersPanel key="queue" view={view} scope="queue" meId={me.id} />}
-      {tab === 'staff' && <StaffPanel isAdmin={view.myRole === 'admin'} meId={me.id} />}
+      {tab === 'staff' && <StaffPanel isAdmin={view.myRole === 'admin'} meId={me.id} onOpenScene={go.scene} />}
       {tab === 'universe' && (
         <>
           {view.myRole === 'admin' && <UniverseSettings view={view} />}
