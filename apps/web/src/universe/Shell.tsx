@@ -14,6 +14,7 @@ import { HrpPanel, useHrpRealtime } from '../community/HrpPanel';
 import { MessagesPanel, useDmRealtime } from '../community/MessagesPanel';
 import { WikiPanel } from '../wiki/WikiPanel';
 import { SearchPanel } from '../search/SearchPanel';
+import { GuidePanel } from '../guide/GuidePanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
@@ -78,6 +79,8 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
       to({ page: 'mine', newCharacter: character?.kind === 'new', characterId: character && 'id' in character ? character.id : undefined }),
     world: () => to({ page: 'world' }),
     hrp: () => to({ page: 'hrp' }),
+    guide: () => to({ page: 'guide' }),
+    wiki: () => to({ page: 'wiki' }),
     universe: () => to({ page: view.myRole === 'player' ? 'home' : 'universe' }),
   };
   // Un onglet du staff ouvert par un joueur (lien partagé) : retour à l'accueil.
@@ -98,6 +101,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
         { page: 'home', label: 'Accueil', icon: '🏠', badge: notifications.unread, hint: 'Tes scènes en attente et tes notifications' },
         { page: 'world', label: 'Lieux et scènes', short: 'Lieux', icon: '🗺️', hint: 'Les lieux de l’univers et les scènes qui s’y jouent' },
         { page: 'mine', label: 'Mes persos', short: 'Persos', icon: '🎭' },
+        { page: 'guide', label: 'Guide du joueur', icon: '❓', hint: 'Comment on joue sur Kataru' },
       ],
     },
     {
@@ -189,6 +193,12 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
           sceneId={route.sceneId}
           onNavigate={(locationId, sceneId) => to({ page: 'world', locationId, sceneId }, { internal: true })}
           universeName={view.universe.name} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
+      )}
+      {page === 'guide' && (
+        <GuidePanel
+          universeName={view.universe.name}
+          go={{ world: go.world, newCharacter: () => go.characters({ kind: 'new' }), hrp: go.hrp, wiki: go.wiki }}
+        />
       )}
       {page === 'search' && (
         <SearchPanel

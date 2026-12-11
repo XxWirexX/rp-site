@@ -216,6 +216,12 @@ export function SceneView({
 
       <PostList key={channel} sceneId={s.id} channel={channel} meId={meId} />
       <TypingLine typists={live.typists.filter((t) => t.channel === channel)} />
+      {/* Le geste qui n'est pas évident : on rejoint une scène ouverte en y écrivant. */}
+      {channel === 'story' && !disabled && s.visibility === 'open' && mine.length === 0 && playable.length > 0 && (
+        <p className="rounded border border-amber-900/60 bg-amber-950/20 p-3 text-sm text-amber-100">
+          Tu n’es pas encore dans cette scène. Écris ton premier post ci-dessous pour la rejoindre avec ton perso.
+        </p>
+      )}
       <Composer key={`${s.id}:${channel}`} sceneId={s.id} channel={channel} playable={playable} activeId={activeId} isStaff={isStaff} disabled={disabled} onPosted={onPosted} />
     </section>
   );

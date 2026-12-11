@@ -124,7 +124,9 @@ export function Composer({
         <div className="flex items-center gap-2 text-sm">
           <span className="text-stone-400">En tant que</span>
           {playable.length === 0 && !isStaff ? (
-            <span className="text-stone-500">aucun perso validé et actif</span>
+            <span className="text-stone-400">
+              aucun perso jouable : il te faut un perso validé par le staff (onglet « Mes persos »). En attendant, les coulisses sont ouvertes.
+            </span>
           ) : (
             <select
               value={characterId}
