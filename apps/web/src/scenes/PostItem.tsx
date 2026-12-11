@@ -144,7 +144,7 @@ export function PostItem({ post, onChange, canReport = false }: { post: Post; on
           {meta}
           {actions}
         </div>
-        <RichText text={post.body} mentions={post.mentions} />
+        <div className="max-w-[70ch]"><RichText text={post.body} mentions={post.mentions} /></div>
         {history && <Revisions post={post} />}
         {reporting && <ReportForm post={post} onClose={() => setReporting(false)} />}
         {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}
@@ -184,7 +184,7 @@ export function PostItem({ post, onChange, canReport = false }: { post: Post; on
             </div>
           </div>
         ) : post.kind === 'ic' || post.kind === 'narration' ? (
-          <RichText text={post.body} color={who?.color} mentions={post.mentions} />
+          <div className="max-w-[70ch]"><RichText text={post.body} color={who?.color} mentions={post.mentions} /></div>
         ) : (
           <RichText text={post.body} plain mentions={post.mentions} />
         )}

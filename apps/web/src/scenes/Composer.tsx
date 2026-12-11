@@ -1,11 +1,12 @@
 import { parseDice, type Character, type CreatePostInput, type Post } from '@kataru/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { fetchCharacters } from '../universe/api';
 import { inputClass } from '../auth/Field';
 import { signalTyping } from '../realtime/useSceneRealtime';
 import { createPost, type Channel } from './api';
-import { FORMAT_HELP } from './RichText';
+import { CharacterAvatar } from '../characters/CharacterAvatar';
+import { FORMAT_HELP, RichText } from './RichText';
 
 /** `/roll 2d6+3 Esquive` → { formula: '2d6+3', label: 'Esquive' }, sinon null. */
 function readRoll(text: string): { formula: string; label: string } | null {
@@ -53,6 +54,39 @@ export function Composer({
   const [npcName, setNpcName] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
+  const [preview, setPreview] = useState(false);
+
+  /**
+   * Barre de mise en forme : entoure la sélection (ou insère un modèle à
+   * placer au curseur), puis replace le curseur dans le texte.
+   */
+  function wrap(before: string, after: string, placeholder: string) {
+    const el = area.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const inner = text.slice(start, end) || placeholder;
+    const next = text.slice(0, start) + before + inner + after + text.slice(end);
+    // Le modèle inséré sera sélectionné : il suffit de taper pour le remplacer.
+    pendingSelection.current = [start + before.length, start + before.length + inner.length];
+    setText(next);
+    setPreview(false);
+  }
+  const pendingSelection = useRef<[number, number] | null>(null);
+  // Appliqué juste après le rendu qui a mis le nouveau texte, avant l'affichage.
+  useLayoutEffect(() => {
+    const sel = pendingSelection.current;
+    if (!sel || !area.current) return;
+    pendingSelection.current = null;
+    area.current.focus();
+    area.current.setSelectionRange(sel[0], sel[1]);
+  }, [text, preview]);
+  // La zone grandit avec le texte (jusqu'à une limite), au lieu d'une petite boîte à faire défiler.
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight + 2, window.innerHeight * 0.5)}px`;
+  }, [text, preview]);
   // Les persos qu'on peut mentionner : l'annuaire (déjà en cache la plupart du temps).
   const directory = useQuery({ queryKey: ['characters', 'all'], queryFn: fetchCharacters, staleTime: 60_000 });
   const mention = mentionQuery(text, caret);
@@ -121,7 +155,8 @@ export function Composer({
   return (
     <form onSubmit={onSubmit} className="space-y-2 rounded-lg border border-stone-800 p-3">
       {channel === 'story' && (
-        <div className="flex items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {current ? <CharacterAvatar character={current} size="h-8 w-8" /> : null}
           <span className="text-stone-400">En tant que</span>
           {playable.length === 0 && !isStaff ? (
             <span className="text-stone-400">
@@ -158,6 +193,55 @@ export function Composer({
           )}
         </div>
       )}
+      {channel === 'story' && (
+        <div className="flex flex-wrap items-center gap-1 text-sm" role="toolbar" aria-label="Mise en forme">
+          {(
+            [
+              ['Action', '*', '*', 'il sourit', 'italic text-stone-300'],
+              // Espaces insécables : les guillemets ne se retrouvent jamais seuls en bout de ligne.
+              ['« Dialogue »', '«\u00a0', '\u00a0»', 'Bonjour', 'text-amber-300'],
+              ['Pensée', '~', '~', 'que veut-il ?', 'italic text-stone-400'],
+              ['Gras', '**', '**', 'important', 'font-bold'],
+            ] as const
+          ).map(([label, before, after, ph, cls]) => (
+            <button
+              key={label}
+              type="button"
+              // Garde le curseur dans la zone de texte (sinon le clic lui vole le focus).
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => wrap(before, after, ph)}
+              className="rounded border border-stone-800 px-2 py-0.5 hover:border-stone-600"
+              title={`${before}${ph}${after}`}
+            >
+              <span className={cls}>{label}</span>
+            </button>
+          ))}
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => wrap('@', '', 'Nom')} className="rounded border border-stone-800 px-2 py-0.5 hover:border-stone-600" title="Mentionner un perso">
+            @
+          </button>
+          <button
+            type="button"
+            onClick={() => !text.trim() && setText('/roll 1d100 ')}
+            disabled={!!text.trim()}
+            className="rounded border border-stone-800 px-2 py-0.5 hover:border-stone-600 disabled:opacity-40"
+            title="Lancer des dés (dans un message à part)"
+          >
+            🎲 Dés
+          </button>
+          <button
+            type="button"
+            onClick={() => setPreview(!preview)}
+            className={`ml-auto rounded px-2 py-0.5 ${preview ? 'bg-stone-800 text-stone-100' : 'text-stone-400 hover:text-stone-200'}`}
+          >
+            {preview ? 'Écrire' : 'Aperçu'}
+          </button>
+        </div>
+      )}
+      {preview && channel === 'story' ? (
+        <div className="min-h-24 rounded border border-stone-800 p-3">
+          {text.trim() ? <RichText text={text} color={current?.color ?? null} /> : <p className="text-sm text-stone-500">Rien à prévisualiser.</p>}
+        </div>
+      ) : (
       <textarea
         ref={area}
         rows={4}
@@ -175,9 +259,10 @@ export function Composer({
             ? 'Écris ce que fait et dit ton perso… (@Nom pour mentionner un perso)'
             : 'Message hors RP pour les autres joueurs…'
         }
-        className={inputClass}
+        className={`${inputClass} resize-none leading-relaxed`}
       />
-      {suggestions.length > 0 && (
+      )}
+      {suggestions.length > 0 && !preview && (
         <ul className="flex flex-wrap gap-1 text-sm" aria-label="Mentionner un perso">
           {suggestions.map((c, i) => (
             <li key={c.id}>
@@ -196,7 +281,11 @@ export function Composer({
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-stone-500">
-          {channel === 'story' ? FORMAT_HELP : 'Les coulisses : organisation, questions, HRP.'} · Ctrl+Entrée pour envoyer
+          {/* Sur téléphone, la barre de mise en forme suffit : pas d'aide-mémoire ni de raccourci clavier. */}
+          <span className="hidden sm:inline">
+            {channel === 'story' ? FORMAT_HELP : 'Les coulisses : organisation, questions, HRP.'} · Ctrl+Entrée pour envoyer
+          </span>
+          {text.trim() && !roll && ` · ${text.trim().split(/\s+/).length} mots`}
         </p>
         <button disabled={!canSend} className="rounded bg-amber-600 px-4 py-1 font-semibold text-stone-950 hover:bg-amber-500 disabled:opacity-50">
           {roll ? 'Lancer les dés' : 'Envoyer'}
