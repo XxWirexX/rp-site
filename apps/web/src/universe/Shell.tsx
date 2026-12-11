@@ -12,6 +12,7 @@ import { WorldPanel } from '../scenes/WorldPanel';
 import { fetchChannels, fetchConversations } from '../community/api';
 import { HrpPanel, useHrpRealtime } from '../community/HrpPanel';
 import { MessagesPanel, useDmRealtime } from '../community/MessagesPanel';
+import { WikiPanel } from '../wiki/WikiPanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
@@ -92,6 +93,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
     ['home', `Accueil${notifications.unread ? ` (${notifications.unread})` : ''}`],
     ['world', 'Lieux'],
     ['hrp', `HRP${hrpUnread ? ` (${hrpUnread})` : ''}`],
+    ['wiki', 'Wiki'],
     ['messages', `Messages${dmUnread ? ` (${dmUnread})` : ''}`],
     ['mine', 'Mes persos'],
     ['all', 'Annuaire'],
@@ -153,6 +155,18 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
           sceneId={route.sceneId}
           onNavigate={(locationId, sceneId) => to({ page: 'world', locationId, sceneId }, { internal: true })}
           universeName={view.universe.name} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
+      )}
+      {page === 'wiki' && (
+        <WikiPanel
+          pageId={route.wikiPageId}
+          creating={route.newWikiPage}
+          isStaff={isStaff}
+          go={{
+            open: (wikiPageId) => to({ page: 'wiki', wikiPageId }),
+            create: () => to({ page: 'wiki', newWikiPage: true }),
+            home: () => to({ page: 'wiki' }),
+          }}
+        />
       )}
       {page === 'messages' && (
         <MessagesPanel

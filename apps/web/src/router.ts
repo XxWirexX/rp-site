@@ -8,6 +8,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  *   /u/:slug                            → accueil de l'univers
  *   /u/:slug/lieux[/:lieu[/scenes/:scene]]
  *   /u/:slug/hrp[/:salon]
+ *   /u/:slug/wiki[/:page | /nouveau]
  *   /u/:slug/messages[/:conversation | /nouveau/:joueur]
  *   /u/:slug/persos[/nouveau | /:perso]  → mes persos
  *   /u/:slug/annuaire[/:perso]   /validation[/:perso]
@@ -20,7 +21,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  *   met juste l'URL à jour, sans être reconstruit (il garde ses formulaires ouverts).
  */
 
-export type Page = 'home' | 'world' | 'hrp' | 'messages' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
+export type Page = 'home' | 'world' | 'hrp' | 'messages' | 'wiki' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
 
 export type Route = {
   slug: string | null;
@@ -31,6 +32,8 @@ export type Route = {
   newCharacter?: boolean;
   channelId?: string;
   conversationId?: string;
+  wikiPageId?: string;
+  newWikiPage?: boolean;
   /** Nouveau message, à ce joueur ('' : destinataire à choisir). */
   dmTo?: string;
 };
@@ -39,6 +42,7 @@ const SEGMENTS: Record<Exclude<Page, 'home'>, string> = {
   world: 'lieux',
   hrp: 'hrp',
   messages: 'messages',
+  wiki: 'wiki',
   mine: 'persos',
   all: 'annuaire',
   queue: 'validation',
@@ -57,6 +61,7 @@ export function parseRoute(pathname: string): Route {
   if (!page) return { slug, page: 'home' };
   if (page === 'world') return { slug, page, locationId: id(a), sceneId: b === 'scenes' ? id(c) : undefined };
   if (page === 'hrp') return { slug, page, channelId: id(a) };
+  if (page === 'wiki') return a === 'nouveau' ? { slug, page, newWikiPage: true } : { slug, page, wikiPageId: id(a) };
   if (page === 'messages') return a === 'nouveau' ? { slug, page, dmTo: id(b) ?? '' } : { slug, page, conversationId: id(a) };
   if (page === 'mine' && a === 'nouveau') return { slug, page, newCharacter: true };
   if (page === 'mine' || page === 'all' || page === 'queue') return { slug, page, characterId: id(a) };
@@ -73,6 +78,8 @@ export function routePath(r: Route): string {
     if (r.sceneId) path += `/scenes/${r.sceneId}`;
   }
   if (r.page === 'hrp' && r.channelId) path += `/${r.channelId}`;
+  if (r.page === 'wiki' && r.newWikiPage) path += '/nouveau';
+  else if (r.page === 'wiki' && r.wikiPageId) path += `/${r.wikiPageId}`;
   if (r.page === 'messages' && r.dmTo !== undefined) path += r.dmTo ? `/nouveau/${r.dmTo}` : '/nouveau';
   else if (r.page === 'messages' && r.conversationId) path += `/${r.conversationId}`;
   if (r.page === 'mine' && r.newCharacter) path += '/nouveau';

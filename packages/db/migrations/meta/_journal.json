@@ -71,6 +71,13 @@
       "when": 1796985960377,
       "tag": "0009_dm",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796986398096,
+      "tag": "0010_wiki",
+      "breakpoints": true
     }
   ]
 }
