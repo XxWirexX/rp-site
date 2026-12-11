@@ -6,3 +6,4 @@ export * from './scenes.js';
 export * from './realtime.js';
 export * from './notifications.js';
 export * from './dev.js';
+export * from './staff.js';

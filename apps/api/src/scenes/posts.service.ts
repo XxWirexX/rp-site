@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, lt, or, type SQL } from 'drizzle-orm';
 import { scenePostRevisions, scenePosts, type Database, type DiceRollJson, type ScenePostRow } from '@kataru/db';
 import { findMentions, parseDice, type Post, type PostPage, type PostRevision } from '@kataru/shared';
 import { DATABASE } from '../database/database.module.js';
+import { StaffLogService } from '../staff/staff-log.service.js';
 import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
@@ -14,7 +15,7 @@ import { ScenesService } from './scenes.service.js';
 
 /** Le récit (posts en jeu et jets de dés) ou les coulisses HRP. */
 export type Channel = 'story' | 'ooc';
-const KINDS: Record<Channel, Array<ScenePostRow['kind']>> = { story: ['ic', 'roll'], ooc: ['ooc'] };
+const KINDS: Record<Channel, Array<ScenePostRow['kind']>> = { story: ['ic', 'roll', 'narration'], ooc: ['ooc'] };
 
 /**
  * Les posts d'une scène : le fil persistant qui sert le RP asynchrone.
@@ -24,6 +25,7 @@ const KINDS: Record<Channel, Array<ScenePostRow['kind']>> = { story: ['ic', 'rol
 export class PostsService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
+    private readonly staffLog: StaffLogService,
     private readonly scenes: ScenesService,
     private readonly characters: CharactersService,
     private readonly users: UsersService,
@@ -66,7 +68,10 @@ export class PostsService {
       throw new ConflictException('Cette scène est terminée : seules les coulisses restent ouvertes');
     }
 
-    const characterId = body.kind === 'ooc' ? null : body.characterId;
+    if (body.kind === 'narration' && !this.scenes.isStaff(ctx)) {
+      throw new ForbiddenException('Seul le staff peut écrire en narrateur ou en PNJ');
+    }
+    const characterId = body.kind === 'ooc' || body.kind === 'narration' ? null : body.characterId;
     if (characterId) {
       const c = await this.characters.findPlayable(ctx, characterId);
       // Scène privée : il faut déjà y être (avec n'importe lequel de ses persos).
@@ -89,6 +94,7 @@ export class PostsService {
         kind: body.kind,
         body: text,
         roll: body.kind === 'roll' ? rollDice(body.formula) : null,
+        npcName: body.kind === 'narration' ? body.npcName || null : null,
         mentions,
       })
       .returning();
@@ -136,6 +142,20 @@ export class PostsService {
       .set({ deletedAt: post.deletedAt ?? new Date() })
       .where(eq(scenePosts.id, postId))
       .returning();
+    if (post.authorId !== ctx.member.userId && !post.deletedAt) {
+      const [scene, author] = await Promise.all([
+        this.scenes.findReadable(ctx, sceneId),
+        post.authorId ? this.users.publicProfiles([post.authorId]) : new Map(),
+      ]);
+      const who = post.authorId ? author.get(post.authorId) : undefined;
+      await this.staffLog.record(ctx, {
+        action: 'post.delete',
+        targetType: 'post',
+        targetId: postId,
+        targetLabel: who ? `@${who.username}` : null,
+        detail: { scene: scene.title, excerpt: post.body.slice(0, 200) },
+      });
+    }
     return this.saved(ctx, row!, { created: false, newMentions: [] });
   }
 
@@ -193,6 +213,7 @@ export class PostsService {
         roll: deleted ? null : r.roll,
         author: r.authorId ? (authors.get(r.authorId) ?? null) : null,
         character: r.characterId ? (briefs.get(r.characterId) ?? null) : null,
+        npcName: r.npcName,
         mentions: deleted ? [] : r.mentions.flatMap((id) => briefs.get(id) ?? []),
         createdAt: r.createdAt.toISOString(),
         editedAt: r.editedAt?.toISOString() ?? null,

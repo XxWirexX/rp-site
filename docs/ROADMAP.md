@@ -80,11 +80,12 @@ Règle de conception dès le MVP : même avec un seul univers, chaque donnée ap
 ## Avancement (11 décembre 2026)
 
 Fait et déployé : comptes (email + Discord), univers et fiches configurables, persos et recrutement, lieux et scènes, posts et dés, temps réel.
-En cours (PR 9) : notifications in-app (mention, réponse dans ma scène, invitation, fiche validée), mentions `@Perso`, file « à toi de répondre », accueil « Premiers pas ».
+Aussi fait : notifications in-app, mentions `@Perso`, file « à toi de répondre », accueil « Premiers pas » (PR 9), plusieurs univers (PR 11).
+En cours (PR 12) : onglet Staff (rôles des membres, journal des actions du staff), narrateur et PNJ.
 
 Reste pour le MVP, dans l'ordre prévu :
 1. Notifications par email (BullMQ + SMTP), réglables par joueur
-2. Staff : rôles fins, narrateur / PNJ, signalement, sanctions, journal
+2. Staff : signalement d'un post, sanctions (avertissement, suspension)
 3. URL par page (router) : lien direct vers une scène, une fiche
 4. Espace HRP (annonces, discussion) et messages privés
 5. Wiki, recherche, sauvegardes

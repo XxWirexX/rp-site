@@ -14,6 +14,7 @@ import {
 } from '@kataru/shared';
 import { z } from 'zod';
 import { DATABASE } from '../database/database.module.js';
+import { StaffLogService } from '../staff/staff-log.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
@@ -30,6 +31,7 @@ const ALIVE: CharacterStatus[] = ['active', 'paused'];
 export class CharactersService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
+    private readonly staffLog: StaffLogService,
     private readonly users: UsersService,
     private readonly universes: UniversesService,
   ) {}
@@ -151,6 +153,10 @@ export class CharactersService {
       }
     });
 
+    // Mort, résurrection… décidées par le staff sur le perso d'un autre : au journal.
+    if (body.status && body.status !== current.status && current.ownerId !== ctx.member.userId) {
+      await this.staffLog.record(ctx, { action: 'character.status', targetType: 'character', targetId: id, targetLabel: current.name, detail: { from: current.status, to: body.status } });
+    }
     // Un perso qui n'est plus actif ne peut plus être le perso sélectionné.
     if (body.status && body.status !== 'active') {
       await this.clearActiveIfSelected(ctx, current);
@@ -267,6 +273,18 @@ export class CharactersService {
       throw new BadRequestException(`${c.name} ne peut pas être invité (perso non validé ou inactif)`);
     }
     return c;
+  }
+
+  /** Noms des persos vivants (actifs ou en pause) de chaque joueur. */
+  async namesByOwner(universeId: string): Promise<Map<string, string[]>> {
+    const rows = await this.db
+      .select({ ownerId: characters.ownerId, name: characters.name })
+      .from(characters)
+      .where(and(eq(characters.universeId, universeId), inArray(characters.status, ALIVE), ne(characters.reviewStatus, 'rejected')))
+      .orderBy(asc(characters.name));
+    const map = new Map<string, string[]>();
+    for (const r of rows) map.set(r.ownerId, [...(map.get(r.ownerId) ?? []), r.name]);
+    return map;
   }
 
   /** Les persos qu'on peut mentionner (@Nom) : validés et actifs. */

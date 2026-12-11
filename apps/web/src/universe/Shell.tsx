@@ -9,11 +9,12 @@ import { CharactersPanel, type Mode as CharacterMode } from '../characters/Chara
 import { HomePanel, type Go } from '../home/HomePanel';
 import { useNotifications } from '../notifications/useNotifications';
 import { WorldPanel } from '../scenes/WorldPanel';
+import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse } from './api';
 import { TemplateEditor } from './TemplateEditor';
 import { UniverseSettings } from './UniverseSettings';
 
-type Tab = 'home' | 'world' | 'mine' | 'all' | 'queue' | 'universe' | 'profile';
+type Tab = 'home' | 'world' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
 
 /** L'application une fois connecté : barre du haut avec le sélecteur de perso, puis les onglets. */
 export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
@@ -68,6 +69,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
     ...(isStaff
       ? ([
           ['queue', `Validation${queue.data?.length ? ` (${queue.data.length})` : ''}`],
+          ['staff', 'Staff'],
           ['universe', 'Réglages de l’univers'],
         ] as [Tab, string][])
       : []),
@@ -117,6 +119,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
       {tab === 'mine' && <CharactersPanel key={`mine:${target.n}`} initial={target.character} view={view} scope="mine" meId={me.id} />}
       {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" meId={me.id} />}
       {tab === 'queue' && <CharactersPanel key="queue" view={view} scope="queue" meId={me.id} />}
+      {tab === 'staff' && <StaffPanel isAdmin={view.myRole === 'admin'} meId={me.id} />}
       {tab === 'universe' && (
         <>
           {view.myRole === 'admin' && <UniverseSettings view={view} />}

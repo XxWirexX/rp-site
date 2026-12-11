@@ -216,7 +216,7 @@ export function SceneView({
 
       <PostList key={channel} sceneId={s.id} channel={channel} />
       <TypingLine typists={live.typists.filter((t) => t.channel === channel)} />
-      <Composer key={`${s.id}:${channel}`} sceneId={s.id} channel={channel} playable={playable} activeId={activeId} disabled={disabled} onPosted={onPosted} />
+      <Composer key={`${s.id}:${channel}`} sceneId={s.id} channel={channel} playable={playable} activeId={activeId} isStaff={isStaff} disabled={disabled} onPosted={onPosted} />
     </section>
   );
 }

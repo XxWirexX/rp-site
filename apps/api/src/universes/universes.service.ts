@@ -168,6 +168,21 @@ export class UniversesService {
     return new Map(rows.map((r) => [r.userId, r.role]));
   }
 
+  /** Tous les membres de l'univers, staff d'abord puis par date d'arrivée. */
+  async members(universeId: string): Promise<UniverseMember[]> {
+    return this.db.query.universeMembers.findMany({
+      where: eq(universeMembers.universeId, universeId),
+      orderBy: (m, { asc }) => [asc(m.joinedAt)],
+    });
+  }
+
+  async setRole(universeId: string, userId: string, role: UniverseMember['role']): Promise<void> {
+    await this.db
+      .update(universeMembers)
+      .set({ role })
+      .where(and(eq(universeMembers.universeId, universeId), eq(universeMembers.userId, userId)));
+  }
+
   toUniverse(row: UniverseRow): Universe {
     // Le JSONB est relu à travers le schéma : les valeurs par défaut s'appliquent.
     const template = sheetTemplateSchema.safeParse(row.sheetTemplate);

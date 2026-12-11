@@ -164,8 +164,8 @@ export type DiceRoll = z.infer<typeof diceRollSchema>;
 
 // ── Posts ────────────────────────────────────────────────────────────────────
 
-/** ic : en jeu, en tant que perso ; ooc : coulisses (HRP) ; roll : jet de dés. */
-export const POST_KINDS = ['ic', 'ooc', 'roll'] as const;
+/** ic : en jeu, en tant que perso ; ooc : coulisses (HRP) ; roll : jet de dés ; narration : narrateur ou PNJ (staff). */
+export const POST_KINDS = ['ic', 'ooc', 'roll', 'narration'] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
 export const postSchema = z.object({
@@ -177,6 +177,8 @@ export const postSchema = z.object({
   roll: diceRollSchema.nullable(),
   author: profileSchema.nullable(),
   character: characterBriefSchema.nullable(),
+  /** Narration : le PNJ qui parle, null pour le narrateur. */
+  npcName: z.string().nullable(),
   /** Persos mentionnés (@Nom) dans le texte : surlignés à l'affichage. */
   mentions: z.array(characterBriefSchema),
   createdAt: z.string(),
@@ -199,6 +201,8 @@ const postBody = z.string().trim().min(1, 'Message vide').max(20_000);
 export const createPostSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ic'), characterId: z.uuid(), body: postBody }),
   z.object({ kind: z.literal('ooc'), body: postBody }),
+  /** Staff seulement : le narrateur (npcName vide) ou un PNJ. */
+  z.object({ kind: z.literal('narration'), npcName: z.string().trim().max(80).nullable().default(null), body: postBody }),
   z.object({
     kind: z.literal('roll'),
     formula: z.string().refine((f) => parseDice(f) !== null, 'Formule invalide (ex. 1d100, 2d6+3)'),
