@@ -38,6 +38,9 @@ services:
     environment:
       DATABASE_URL: *database-url
       API_PORT: "3000"
+      # Outils de dev (bouton « Remettre mon profil à zéro ») : allumés pendant
+      # la phase de dev. Mettre DEV_TOOLS=false dans le .env du serveur pour les couper.
+      DEV_TOOLS: ${DEV_TOOLS:-true}
     depends_on:
       db:
         condition: service_healthy

@@ -2,6 +2,7 @@ import { hasRole, type Me } from '@kataru/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ProfilePanel } from '../auth/ProfilePanel';
+import { DevZone } from '../dev/DevZone';
 import { CharacterSelector } from '../characters/CharacterSelector';
 import { CharactersPanel } from '../characters/CharactersPanel';
 import { WorldPanel } from '../scenes/WorldPanel';
@@ -72,7 +73,12 @@ export function Shell({ me }: { me: Me }) {
           <TemplateEditor template={view.universe.sheetTemplate} />
         </>
       )}
-      {tab === 'profile' && <ProfilePanel me={me} />}
+      {tab === 'profile' && (
+        <>
+          <ProfilePanel me={me} />
+          <DevZone />
+        </>
+      )}
     </div>
   );
 }
