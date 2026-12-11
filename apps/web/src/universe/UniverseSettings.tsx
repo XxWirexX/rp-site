@@ -29,6 +29,7 @@ export function UniverseSettings({ view }: { view: UniverseView }) {
     },
     onSuccess: (v) => {
       queryClient.setQueryData(['universe'], v);
+      void queryClient.invalidateQueries({ queryKey: ['universes'] });
       setSaved(true);
     },
     onError: (e) => e instanceof ApiError && setErrors(e.fieldErrors),

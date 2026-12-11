@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { hasRole } from '@kataru/shared';
+import { hasRole, UNIVERSE_HEADER } from '@kataru/shared';
 import { RequireRole, type UniverseRequest } from './universe-context.js';
 import { UniversesService } from './universes.service.js';
 
@@ -9,10 +9,16 @@ import { UniversesService } from './universes.service.js';
  * (Nest exécute d'abord les guards globaux, puis ceux de @UseGuards), donc
  * le joueur est déjà connu.
  *
- * 1. Il trouve l'univers courant (le seul du MVP ; plus tard, lu depuis l'URL).
- * 2. Il inscrit le joueur dans l'univers s'il n'y est pas encore.
+ * 1. Il trouve l'univers courant grâce à l'en-tête `x-kataru-universe` (le slug,
+ *    ajouté par le front à chaque requête) ; sans en-tête, l'univers historique.
+ * 2. Il vérifie que le joueur en est membre (sinon 403 : il doit d'abord le
+ *    rejoindre depuis le catalogue).
  * 3. Si la route porte @RequireRole('mj'), il vérifie le rôle, sinon 403.
  * 4. Il attache le tout à la requête, que @Universe() relit dans le contrôleur.
+ *
+ * Résultat : chaque service (persos, lieux, scènes…) filtre déjà par
+ * `ctx.universe.id`, il n'a rien à savoir de l'en-tête. C'est l'intérêt d'un
+ * guard : la règle « dans quel univers suis-je ? » est écrite une seule fois.
  *
  * Concept Nest : contrairement à l'AuthGuard (global, APP_GUARD), celui-ci
  * s'active seulement là où on écrit `@UseGuards(UniverseGuard)`.
@@ -26,8 +32,10 @@ export class UniverseGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<UniverseRequest>();
-    const universe = await this.universes.getDefault();
-    const member = await this.universes.ensureMember(universe.id, req.user!.id);
+    const header = req.headers[UNIVERSE_HEADER];
+    const universe = await this.universes.findBySlug(typeof header === 'string' ? header : undefined);
+    const member = await this.universes.getMember(universe.id, req.user!.id);
+    if (!member) throw new ForbiddenException('Rejoins cet univers pour y jouer');
 
     // getAllAndOverride : l'étiquette de la méthode l'emporte sur celle de la classe.
     const required = this.reflector.getAllAndOverride(RequireRole, [ctx.getHandler(), ctx.getClass()]);

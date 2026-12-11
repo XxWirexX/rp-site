@@ -61,12 +61,15 @@ type Mode = { kind: 'view' } | { kind: 'new-location'; parentId: string | null }
  * Ouvrir une scène l'affiche en grand, avec un bouton retour.
  */
 export function WorldPanel({
+  universeName,
   isStaff,
   mine,
   activeId,
   meId,
   initialScene,
 }: {
+  /** Les lieux affichés sont ceux de cet univers (rappelé en titre). */
+  universeName: string;
   isStaff: boolean;
   mine: Character[];
   activeId: string | null;
@@ -121,7 +124,7 @@ export function WorldPanel({
   return (
     <div className="grid gap-4 md:grid-cols-[15rem_1fr]">
       <aside className="space-y-2 rounded-lg border border-stone-800 p-2">
-        <h2 className="px-2 text-sm font-semibold uppercase tracking-wide text-stone-400">Lieux</h2>
+        <h2 className="px-2 text-sm font-semibold uppercase tracking-wide text-stone-400">Lieux de {universeName}</h2>
         {locations.isPending && <p className="px-2 text-sm text-stone-500">Chargement…</p>}
         {locations.data?.length === 0 && (
           <p className="px-2 text-sm text-stone-500">{isStaff ? 'Aucun lieu : crée le premier.' : 'Le staff n’a pas encore créé de lieu.'}</p>

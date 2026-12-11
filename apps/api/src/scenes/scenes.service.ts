@@ -195,6 +195,12 @@ export class ScenesService {
     return row;
   }
 
+  /** L'univers d'une scène, sans contrôle d'accès (le gateway s'en sert pour bâtir le contexte). */
+  async universeIdOf(sceneId: string): Promise<string | undefined> {
+    const [row] = await this.db.select({ universeId: scenes.universeId }).from(scenes).where(eq(scenes.id, sceneId));
+    return row?.universeId;
+  }
+
   /** Inscrit un perso comme participant (quand il poste dans une scène ouverte). */
   async join(sceneId: string, characterId: string, userId: string): Promise<void> {
     await this.db.insert(sceneParticipants).values({ sceneId, characterId, userId }).onConflictDoNothing();
