@@ -13,5 +13,7 @@ import { WikiService } from './wiki.service.js';
   imports: [UniversesModule, UsersModule],
   controllers: [WikiController],
   providers: [WikiService],
+  // Exporté pour la recherche globale (SearchModule).
+  exports: [WikiService],
 })
 export class WikiModule {}

@@ -85,11 +85,12 @@ Aussi fait : onglet Staff (rôles, journal du staff), narrateur et PNJ (PR 12).
 Aussi fait : signalements et sanctions (PR 13), une URL par page avec bouton retour du navigateur (PR 14).
 Aussi fait : espace HRP, salons d'annonces et de discussion en direct (PR 15).
 Aussi fait : messages privés entre joueurs, à deux ou en groupe (PR 16). Le signalement d'un message privé reste à faire.
-En cours (PR 17) : wiki de l'univers (pages écrites par le staff, catégories, liens [[Page]], pages liées, historique, recherche).
+Aussi fait : wiki de l'univers, pages du staff avec liens [[Page]], historique et recherche (PR 17).
+En cours (PR 18) : recherche globale (persos de l'annuaire, scènes, texte des posts, wiki), dans la limite de ce que chacun peut lire.
 
 Reste pour le MVP, dans l'ordre prévu :
 1. Notifications par email (BullMQ + SMTP), réglables par joueur
-2. Recherche globale (scènes, persos) et sauvegardes (le wiki est fait)
+2. Sauvegardes automatiques de la base (sur le VPS)
 
 ## Chantier UX/UI (une fois la base fonctionnelle solide)
 

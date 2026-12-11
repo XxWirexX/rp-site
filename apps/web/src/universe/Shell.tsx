@@ -13,6 +13,7 @@ import { fetchChannels, fetchConversations } from '../community/api';
 import { HrpPanel, useHrpRealtime } from '../community/HrpPanel';
 import { MessagesPanel, useDmRealtime } from '../community/MessagesPanel';
 import { WikiPanel } from '../wiki/WikiPanel';
+import { SearchPanel } from '../search/SearchPanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
@@ -133,7 +134,7 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
         </p>
       )}
 
-      <nav className="flex gap-1 overflow-x-auto border-b border-stone-800">
+      <nav className="flex items-center gap-1 overflow-x-auto border-b border-stone-800">
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -143,6 +144,13 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
             {label}
           </button>
         ))}
+        <button
+          onClick={() => to({ page: 'search', query: '' })}
+          className={`ml-auto px-3 py-2 text-sm ${page === 'search' ? 'border-b-2 border-amber-500 text-stone-100' : 'text-stone-400 hover:text-stone-200'}`}
+          title="Chercher un perso, une scène, un post, une page du wiki"
+        >
+          🔍 Rechercher
+        </button>
       </nav>
 
       {page === 'home' && (
@@ -155,6 +163,17 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
           sceneId={route.sceneId}
           onNavigate={(locationId, sceneId) => to({ page: 'world', locationId, sceneId }, { internal: true })}
           universeName={view.universe.name} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
+      )}
+      {page === 'search' && (
+        <SearchPanel
+          query={route.query ?? ''}
+          go={{
+            search: (query) => to({ page: 'search', query }),
+            character: (characterId) => to({ page: 'all', characterId }),
+            scene: go.scene,
+            wiki: (wikiPageId) => to({ page: 'wiki', wikiPageId }),
+          }}
+        />
       )}
       {page === 'wiki' && (
         <WikiPanel

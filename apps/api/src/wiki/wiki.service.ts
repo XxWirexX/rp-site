@@ -3,6 +3,7 @@ import { and, asc, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 import { wikiPages, wikiRevisions, type Database, type WikiPageRow } from '@kataru/db';
 import {
   excerptAround,
+  wikiPlain,
   hasRole,
   type SaveWikiPageInput,
   type WikiPage,
@@ -17,8 +18,7 @@ import type { UniverseContext } from '../universes/universe-context.js';
 
 type SaveInput = Required<SaveWikiPageInput>;
 
-/** `%` et `_` sont des jokers pour LIKE : on les échappe dans ce que tape le joueur. */
-const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+import { likeEscape } from '../common/like.js';
 
 /**
  * Le wiki d'un univers : lu par tous les membres, écrit par le staff.
@@ -116,7 +116,7 @@ export class WikiService {
       .where(and(eq(wikiPages.universeId, ctx.universe.id), or(ilike(wikiPages.title, pattern), ilike(wikiPages.body, pattern))))
       .orderBy(desc(sql`${wikiPages.title} ilike ${pattern}`), asc(wikiPages.title))
       .limit(20);
-    return rows.map((r) => ({ id: r.id, title: r.title, category: r.category, excerpt: excerptAround(r.body, q.trim()) }));
+    return rows.map((r) => ({ id: r.id, title: r.title, category: r.category, excerpt: excerptAround(wikiPlain(r.body), q.trim()) }));
   }
 
   // ── Interne ────────────────────────────────────────────────────────────────
