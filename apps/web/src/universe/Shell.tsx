@@ -17,6 +17,7 @@ import { SearchPanel } from '../search/SearchPanel';
 import { fetchReports } from '../staff/api';
 import { StaffPanel } from '../staff/StaffPanel';
 import { fetchMyCharacters, fetchReviewQueue, fetchUniverse, joinUniverse } from './api';
+import { BottomNav, SideNav, type NavItem, type NavSection } from './Nav';
 import { TemplateEditor } from './TemplateEditor';
 import { UniverseSettings } from './UniverseSettings';
 
@@ -46,14 +47,14 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const dmUnread = (dms.data ?? []).reduce((n, c) => n + c.unread, 0);
   useDmRealtime(me.id);
 
-  if (universe.isPending) return <p className="text-stone-400">Chargement de l’univers…</p>;
+  if (universe.isPending) return <p className="p-6 text-stone-400">Chargement de l’univers…</p>;
   if (universe.isError) {
     // Univers supprimé, ou dont je ne suis plus membre : retour au catalogue.
     const lost = universe.error instanceof ApiError && (universe.error.status === 403 || universe.error.status === 404);
     // 403 : l'univers existe mais je n'en suis pas membre (lien partagé) : je peux le rejoindre.
     const notMember = universe.error instanceof ApiError && universe.error.status === 403;
     return (
-      <div className="space-y-2">
+      <div className="mx-auto max-w-3xl space-y-2 p-6">
         <p className="text-red-400">{notMember ? 'Tu n’es pas encore membre de cet univers.' : lost ? 'Cet univers n’est plus accessible.' : universe.error.message}</p>
         {notMember && (
           <button
@@ -90,68 +91,93 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
       : undefined;
   const onCharacterMode = (p: 'mine' | 'all' | 'queue') => (m: CharacterMode) =>
     to({ page: p, newCharacter: m.kind === 'new', characterId: 'id' in m ? m.id : undefined }, { internal: true });
-  const tabs: [Tab, string][] = [
-    ['home', `Accueil${notifications.unread ? ` (${notifications.unread})` : ''}`],
-    ['world', 'Lieux'],
-    ['hrp', `HRP${hrpUnread ? ` (${hrpUnread})` : ''}`],
-    ['wiki', 'Wiki'],
-    ['messages', `Messages${dmUnread ? ` (${dmUnread})` : ''}`],
-    ['mine', 'Mes persos'],
-    ['all', 'Annuaire'],
+  const sections: NavSection[] = [
+    {
+      title: 'Jouer',
+      items: [
+        { page: 'home', label: 'Accueil', icon: '🏠', badge: notifications.unread, hint: 'Tes scènes en attente et tes notifications' },
+        { page: 'world', label: 'Lieux et scènes', short: 'Lieux', icon: '🗺️', hint: 'Les lieux de l’univers et les scènes qui s’y jouent' },
+        { page: 'mine', label: 'Mes persos', short: 'Persos', icon: '🎭' },
+      ],
+    },
+    {
+      title: 'Communauté',
+      items: [
+        { page: 'messages', label: 'Messages', icon: '✉️', badge: dmUnread },
+        { page: 'hrp', label: 'Salons HRP', icon: '💬', badge: hrpUnread },
+        { page: 'all', label: 'Annuaire', icon: '📇', hint: 'Tous les persos de l’univers' },
+        { page: 'wiki', label: 'Wiki', icon: '📖', hint: 'Le contexte de l’univers' },
+      ],
+    },
     ...(isStaff
-      ? ([
-          ['queue', `Validation${queue.data?.length ? ` (${queue.data.length})` : ''}`],
-          ['staff', `Staff${reports.data?.length ? ` (${reports.data.length})` : ''}`],
-          ['universe', 'Réglages de l’univers'],
-        ] as [Tab, string][])
+      ? [
+          {
+            title: 'Staff',
+            items: [
+              { page: 'queue', label: 'Validation', icon: '✅', badge: queue.data?.length },
+              { page: 'staff', label: 'Modération', icon: '🛡️', badge: reports.data?.length },
+              { page: 'universe', label: 'Réglages', icon: '⚙️' },
+            ] satisfies NavItem[],
+          },
+        ]
       : []),
-    ['profile', 'Profil'],
   ];
+  const onGo = (p: Page) => to(p === 'search' ? { page: p, query: '' } : { page: p });
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-900/60 bg-amber-950/10 p-3">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-amber-500/80">Univers</p>
-          <p className="flex flex-wrap items-baseline gap-x-3 text-xl font-semibold">
-            {view.universe.name}
-            <button onClick={onSwitch} className="text-xs font-normal text-stone-400 underline hover:text-stone-200">
-              Changer d’univers
+    <div className="min-h-screen pb-20 md:pb-0">
+      {/* Barre du haut : l'univers, la recherche, le perso actif, mon compte. */}
+      <header className="sticky top-0 z-20 border-b border-stone-800 bg-stone-950/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-3 sm:px-5">
+          <button onClick={() => to({ page: 'home' })} className="text-lg font-bold tracking-tight text-amber-400">
+            Kataru
+          </button>
+          <span className="text-stone-700">/</span>
+          <button onClick={onSwitch} className="min-w-0 truncate text-sm font-semibold hover:text-amber-200" title="Changer d’univers">
+            {view.universe.name} <span className="text-stone-500">▾</span>
+          </button>
+          {view.myRole !== 'player' && (
+            <span className="hidden rounded bg-amber-950 px-1.5 text-[10px] uppercase text-amber-400 sm:inline">{view.myRole === 'admin' ? 'admin' : 'MJ'}</span>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={() => onGo('search')}
+              className={`rounded-md px-2 py-1 text-sm ${page === 'search' ? 'bg-stone-800 text-stone-100' : 'text-stone-400 hover:bg-stone-900 hover:text-stone-100'}`}
+              title="Chercher un perso, une scène, un post, une page du wiki"
+            >
+              🔍<span className="ml-1 hidden lg:inline">Rechercher</span>
             </button>
-          </p>
-          <p className="text-xs text-stone-500">
-            @{me.username}
-            {view.myRole !== 'player' && ` · ${view.myRole === 'admin' ? 'admin' : 'MJ'} de cet univers`}
-          </p>
+            <div className="hidden sm:block">
+              <CharacterSelector mine={mine.data ?? []} activeId={view.activeCharacterId} />
+            </div>
+            <button
+              onClick={() => onGo('profile')}
+              className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold uppercase ${page === 'profile' ? 'bg-amber-600 text-stone-950' : 'bg-stone-800 text-stone-200 hover:bg-stone-700'}`}
+              title={`@${me.username} : mon profil`}
+            >
+              {me.displayName.slice(0, 1)}
+            </button>
+          </div>
         </div>
-        <CharacterSelector mine={mine.data ?? []} activeId={view.activeCharacterId} />
       </header>
 
-      {view.suspendedUntil && (
-        <p className="rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
-          Le staff t’a suspendu dans cet univers jusqu’au {formatUntil(view.suspendedUntil)} : tu peux tout lire, mais plus rien écrire d’ici là. La raison est
-          dans tes notifications.
-        </p>
-      )}
-
-      <nav className="flex items-center gap-1 overflow-x-auto border-b border-stone-800">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            onClick={() => to({ page: id })}
-            className={`px-3 py-2 text-sm ${page === id ? 'border-b-2 border-amber-500 text-stone-100' : 'text-stone-400 hover:text-stone-200'}`}
-          >
-            {label}
-          </button>
-        ))}
-        <button
-          onClick={() => to({ page: 'search', query: '' })}
-          className={`ml-auto px-3 py-2 text-sm ${page === 'search' ? 'border-b-2 border-amber-500 text-stone-100' : 'text-stone-400 hover:text-stone-200'}`}
-          title="Chercher un perso, une scène, un post, une page du wiki"
-        >
-          🔍 Rechercher
-        </button>
-      </nav>
+      <div className="mx-auto grid max-w-7xl gap-6 px-3 py-4 sm:px-5 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <aside className="hidden md:block">
+          <div className="sticky top-20">
+            <SideNav sections={sections} current={page} onGo={onGo} />
+          </div>
+        </aside>
+        <main className="min-w-0 space-y-4">
+          {/* Sur téléphone, le perso actif passe ici (la barre du haut est trop étroite). */}
+          <div className="sm:hidden">
+            <CharacterSelector mine={mine.data ?? []} activeId={view.activeCharacterId} />
+          </div>
+          {view.suspendedUntil && (
+            <p className="rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-200">
+              Le staff t’a suspendu dans cet univers jusqu’au {formatUntil(view.suspendedUntil)} : tu peux tout lire, mais plus rien écrire d’ici là. La raison est
+              dans tes notifications.
+            </p>
+          )}
 
       {page === 'home' && (
         <HomePanel view={view} mine={mine.data ?? []} isStaff={isStaff} notifications={notifications.page} markRead={notifications.markRead} go={go} />
@@ -216,6 +242,9 @@ export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
           <DevZone />
         </>
       )}
+        </main>
+      </div>
+      <BottomNav sections={sections} shortcuts={['home', 'world', 'messages', 'mine']} current={page} onGo={onGo} />
     </div>
   );
 }

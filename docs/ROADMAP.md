@@ -87,7 +87,8 @@ Aussi fait : espace HRP, salons d'annonces et de discussion en direct (PR 15).
 Aussi fait : messages privés entre joueurs, à deux ou en groupe (PR 16). Le signalement d'un message privé reste à faire.
 Aussi fait : wiki de l'univers, pages du staff avec liens [[Page]], historique et recherche (PR 17).
 Aussi fait : recherche globale (persos, scènes, posts, wiki) (PR 18).
-En cours (PR 19) : sauvegarde automatique quotidienne de la base sur le VPS, gardée 14 jours (docs/BACKUPS.md). Copie hors du serveur à prévoir.
+Aussi fait : sauvegarde automatique quotidienne de la base sur le VPS, gardée 14 jours (PR 19, docs/BACKUPS.md). Copie hors du serveur à prévoir.
+Chantier UX/UI commencé (PR 20) : nouvelle navigation, barre du haut compacte, menu latéral rangé en Jouer / Communauté / Staff, barre de raccourcis en bas sur téléphone.
 
 Reste pour le MVP, dans l'ordre prévu :
 1. Notifications par email (BullMQ + SMTP), réglables par joueur
