@@ -1,5 +1,5 @@
 import type { Notification } from './notifications.js';
-import type { HrpMessage } from './community.js';
+import type { DmMessage, HrpMessage } from './community.js';
 import type { Post } from './scenes.js';
 
 /**
@@ -34,6 +34,8 @@ export interface ServerToClientEvents {
   'notification:new': (notification: Notification) => void;
   /** Message HRP créé, modifié ou supprimé (envoyé à tous les membres de l'univers). Droits neutres : voir hrpForViewer. */
   'hrp:message': (message: HrpMessage) => void;
+  /** Message privé créé, modifié ou supprimé (envoyé aux participants). `mine` neutre : voir dmForViewer. */
+  'dm:message': (message: DmMessage) => void;
 }
 
 export type JoinAck = { ok: true } | { ok: false; error: string };

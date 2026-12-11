@@ -64,6 +64,7 @@ export function CharactersPanel({
   meId,
   initial,
   onModeChange,
+  onMessage,
 }: {
   view: UniverseView;
   scope: Scope;
@@ -71,6 +72,8 @@ export function CharactersPanel({
   initial?: Mode;
   /** Prévient à chaque changement (liste, fiche, édition), pour mettre l'URL à jour. */
   onModeChange?: (mode: Mode) => void;
+  /** Écrire au joueur d'un perso (messages privés). */
+  onMessage?: (userId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['characters', scope], queryFn: fetchers[scope] });
@@ -157,6 +160,11 @@ export function CharactersPanel({
             </p>
           </div>
           <div className="flex gap-2">
+            {!isOwner && onMessage && (
+              <button onClick={() => onMessage(current.owner.id)} className="rounded border border-stone-700 px-3 py-1 text-sm hover:border-stone-500">
+                Écrire à @{current.owner.username}
+              </button>
+            )}
             {isOwner && current.reviewStatus === 'submitted' && (
               <button
                 disabled={withdraw.isPending}

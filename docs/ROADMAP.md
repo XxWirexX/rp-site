@@ -83,12 +83,12 @@ Fait et déployé : comptes (email + Discord), univers et fiches configurables, 
 Aussi fait : notifications in-app, mentions `@Perso`, file « à toi de répondre », accueil « Premiers pas » (PR 9), plusieurs univers (PR 11).
 Aussi fait : onglet Staff (rôles, journal du staff), narrateur et PNJ (PR 12).
 Aussi fait : signalements et sanctions (PR 13), une URL par page avec bouton retour du navigateur (PR 14).
-En cours (PR 15) : espace HRP (salons Annonces et Général par défaut, salons créés par le staff, discussion en direct, non-lus ; une annonce notifie tous les membres).
+Aussi fait : espace HRP, salons d'annonces et de discussion en direct (PR 15).
+En cours (PR 16) : messages privés entre joueurs d'un univers (à deux ou en groupe, en direct, non-lus ; bouton « Écrire à » sur une fiche). Le staff n'y a pas accès ; le signalement d'un message privé viendra plus tard.
 
 Reste pour le MVP, dans l'ordre prévu :
 1. Notifications par email (BullMQ + SMTP), réglables par joueur
-2. Messages privés entre joueurs (l'espace HRP est fait)
-3. Wiki, recherche, sauvegardes
+2. Wiki, recherche, sauvegardes
 
 ## Chantier UX/UI (une fois la base fonctionnelle solide)
 
