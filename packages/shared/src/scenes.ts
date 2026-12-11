@@ -5,7 +5,7 @@ import { z } from 'zod';
  */
 
 const httpsUrl = z.url({ protocol: /^https$/, message: 'URL https attendue' }).max(2048);
-const profileSchema = z.object({ id: z.uuid(), username: z.string(), displayName: z.string() });
+export const profileSchema = z.object({ id: z.uuid(), username: z.string(), displayName: z.string() });
 
 /** Ce qu'il faut pour afficher un perso dans une scène : nom, avatar, couleur. */
 export const characterBriefSchema = z.object({
@@ -177,6 +177,8 @@ export const postSchema = z.object({
   roll: diceRollSchema.nullable(),
   author: profileSchema.nullable(),
   character: characterBriefSchema.nullable(),
+  /** Persos mentionnés (@Nom) dans le texte : surlignés à l'affichage. */
+  mentions: z.array(characterBriefSchema),
   createdAt: z.string(),
   editedAt: z.string().nullable(),
   deleted: z.boolean(),
@@ -214,3 +216,32 @@ export const updatePostSchema = z.object({ body: postBody });
 export const postRevisionSchema = z.object({ body: z.string(), replacedAt: z.string() });
 export const postRevisionListSchema = z.array(postRevisionSchema);
 export type PostRevision = z.infer<typeof postRevisionSchema>;
+
+// ── Mentions ─────────────────────────────────────────────────────────────────
+
+/**
+ * Les persos mentionnés dans un texte : `@Naruto` ou `@Uzumaki Naruto`
+ * (le nom complet, sans tenir compte des majuscules). Les noms les plus longs
+ * sont testés d'abord, pour que `@Naruto Uzumaki` ne compte pas aussi pour un
+ * perso nommé `Naruto`. Le même code sert au serveur (qui notifie) et au
+ * navigateur (qui surligne).
+ */
+export function findMentions<T extends { id: string; name: string }>(text: string, candidates: T[]): T[] {
+  if (!text.includes('@')) return [];
+  const lower = text.toLocaleLowerCase('fr');
+  const taken: Array<[number, number]> = [];
+  const found: T[] = [];
+  for (const c of [...candidates].sort((a, b) => b.name.length - a.name.length)) {
+    const needle = `@${c.name.toLocaleLowerCase('fr')}`;
+    for (let i = lower.indexOf(needle); i !== -1; i = lower.indexOf(needle, i + 1)) {
+      const end = i + needle.length;
+      // Le nom doit s'arrêter là : `@Naru` ne mentionne pas Naruto.
+      if (/[\p{L}\p{N}_-]/u.test(lower[end] ?? '')) continue;
+      if (taken.some(([a, b]) => i < b && end > a)) continue;
+      taken.push([i, end]);
+      found.push(c);
+      break;
+    }
+  }
+  return found;
+}

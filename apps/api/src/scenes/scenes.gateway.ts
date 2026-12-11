@@ -6,6 +6,7 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
+  type OnGatewayConnection,
   type OnGatewayDisconnect,
   type OnGatewayInit,
 } from '@nestjs/websockets';
@@ -18,6 +19,7 @@ import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
+import { NotificationEvents, type NotificationCreatedEvent } from '../notifications/notifications.service.js';
 import { PresenceService } from './presence.service.js';
 import { SceneEvents, type PostSavedEvent, type SceneUpdatedEvent } from './scene-events.js';
 import { ScenesService } from './scenes.service.js';
@@ -28,6 +30,8 @@ type KataruServer = Server<ClientToServerEvents, ServerToClientEvents, Record<st
 type KataruSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 const room = (sceneId: string) => `scene:${sceneId}`;
+/** Chaque joueur a sa room : toutes ses connexions (onglets, téléphone) y sont. */
+const userRoom = (userId: string) => `user:${userId}`;
 const sceneMessage = z.object({ sceneId: z.uuid() });
 const typingMessage = z.object({ sceneId: z.uuid(), channel: z.enum(['story', 'ooc']), characterId: z.uuid().nullable() });
 
@@ -40,9 +44,9 @@ const typingMessage = z.object({ sceneId: z.uuid(), channel: z.enum(['story', 'o
  *   de l'API, sur le chemin /socket.io (nginx le relaie déjà en prod).
  * - `@WebSocketServer()` donne le serveur Socket.IO, pour *envoyer* à une
  *   « room » (ici, une room par scène : tous ceux qui la regardent).
- * - `afterInit` / `handleDisconnect` (interfaces OnGatewayInit /
- *   OnGatewayDisconnect) : appelés au démarrage du gateway et à chaque fermeture
- *   de connexion (il existe aussi handleConnection, inutile ici).
+ * - `afterInit` / `handleConnection` / `handleDisconnect` (interfaces
+ *   OnGatewayInit / OnGatewayConnection / OnGatewayDisconnect) : appelés au
+ *   démarrage du gateway, à chaque connexion acceptée et à chaque fermeture.
  * - `@OnEvent(...)` (EventEmitter de Nest) : le gateway écoute les événements
  *   internes émis par PostsService et ScenesService, et les relaie aux navigateurs.
  *
@@ -50,7 +54,7 @@ const typingMessage = z.object({ sceneId: z.uuid(), channel: z.enum(['story', 'o
  * ScenesService… par son constructeur, exactement comme un contrôleur.
  */
 @WebSocketGateway()
-export class ScenesGateway implements OnGatewayInit, OnGatewayDisconnect {
+export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(ScenesGateway.name);
   @WebSocketServer() private readonly server!: KataruServer;
 
@@ -89,6 +93,11 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayDisconnect {
     if (!user) return false;
     socket.data = { userId: user.id, viewer: { id: user.id, username: user.username, displayName: user.displayName } };
     return true;
+  }
+
+  /** Connexion acceptée (le middleware a déjà reconnu le joueur) : on la range dans sa room perso. */
+  async handleConnection(socket: KataruSocket) {
+    await socket.join(userRoom(socket.data.userId));
   }
 
   handleDisconnect(socket: KataruSocket) {
@@ -141,6 +150,12 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayDisconnect {
   @OnEvent(SceneEvents.postSaved)
   onPostSaved({ post }: PostSavedEvent) {
     this.server.to(room(post.sceneId)).emit('post:upsert', post);
+  }
+
+  /** Une notification pour un joueur : poussée à toutes ses connexions. */
+  @OnEvent(NotificationEvents.created)
+  onNotification({ userId, notification }: NotificationCreatedEvent) {
+    this.server.to(userRoom(userId)).emit('notification:new', notification);
   }
 
   @OnEvent(SceneEvents.updated)

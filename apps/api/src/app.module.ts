@@ -8,6 +8,7 @@ import { UsersModule } from './users/users.module.js';
 import { UniversesModule } from './universes/universes.module.js';
 import { CharactersModule } from './characters/characters.module.js';
 import { ScenesModule } from './scenes/scenes.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 /**
  * Module racine. Chaque fonctionnalité de Kataru (personnages, scènes,
@@ -25,6 +26,7 @@ import { ScenesModule } from './scenes/scenes.module.js';
     UniversesModule,
     CharactersModule,
     ScenesModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

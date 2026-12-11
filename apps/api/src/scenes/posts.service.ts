@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq, inArray, lt, or, type SQL } from 'drizzle-orm';
 import { scenePostRevisions, scenePosts, type Database, type DiceRollJson, type ScenePostRow } from '@kataru/db';
-import { parseDice, type Post, type PostPage, type PostRevision } from '@kataru/shared';
+import { findMentions, parseDice, type Post, type PostPage, type PostRevision } from '@kataru/shared';
 import { DATABASE } from '../database/database.module.js';
 import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
@@ -78,6 +78,8 @@ export class PostsService {
       throw new BadRequestException('Un post en jeu s’écrit en tant que perso');
     }
 
+    const text = body.kind === 'roll' ? body.label : body.body;
+    const mentions = body.kind === 'roll' ? [] : await this.mentionsIn(ctx, text);
     const [row] = await this.db
       .insert(scenePosts)
       .values({
@@ -85,14 +87,21 @@ export class PostsService {
         authorId: ctx.member.userId,
         characterId,
         kind: body.kind,
-        body: body.kind === 'roll' ? body.label : body.body,
+        body: text,
         roll: body.kind === 'roll' ? rollDice(body.formula) : null,
+        mentions,
       })
       .returning();
     if (body.kind !== 'ooc') await this.scenes.touch(sceneId, row!.createdAt);
     // Un nouveau perso a rejoint ? L'en-tête de la scène (participants) change.
     if (characterId) this.events.emit(SceneEvents.updated, { sceneId });
-    return this.saved(ctx, row!);
+    return this.saved(ctx, row!, { created: true, newMentions: mentions });
+  }
+
+  /** Les persos mentionnés (@Nom) dans un texte : validés, actifs, de cet univers. */
+  private async mentionsIn(ctx: UniverseContext, text: string): Promise<string[]> {
+    if (!text.includes('@')) return [];
+    return findMentions(text, await this.characters.mentionable(ctx.universe.id)).map((c) => c.id);
   }
 
   /** Modifier son post. L'ancien texte part dans l'historique. */
@@ -103,16 +112,17 @@ export class PostsService {
     if (post.deletedAt) throw new ConflictException('Ce post a été supprimé');
     if (post.body === text) return (await this.toDtos(ctx, [post]))[0]!;
 
+    const mentions = await this.mentionsIn(ctx, text);
     const row = await this.db.transaction(async (tx) => {
       await tx.insert(scenePostRevisions).values({ postId, body: post.body });
       const [updated] = await tx
         .update(scenePosts)
-        .set({ body: text, editedAt: new Date() })
+        .set({ body: text, editedAt: new Date(), mentions })
         .where(eq(scenePosts.id, postId))
         .returning();
       return updated!;
     });
-    return this.saved(ctx, row);
+    return this.saved(ctx, row, { created: false, newMentions: mentions.filter((id) => !post.mentions.includes(id)) });
   }
 
   /** Supprimer un post (son auteur ou le staff). Le texte reste en base pour la modération. */
@@ -126,7 +136,7 @@ export class PostsService {
       .set({ deletedAt: post.deletedAt ?? new Date() })
       .where(eq(scenePosts.id, postId))
       .returning();
-    return this.saved(ctx, row!);
+    return this.saved(ctx, row!, { created: false, newMentions: [] });
   }
 
   /**
@@ -134,9 +144,9 @@ export class PostsService {
    * autres (le temps réel écoute). La version diffusée est « neutre » : sans
    * les droits de l'auteur, que chaque navigateur recalcule (forViewer).
    */
-  private async saved(ctx: UniverseContext, row: ScenePostRow): Promise<Post> {
+  private async saved(ctx: UniverseContext, row: ScenePostRow, what: Pick<PostSavedEvent, 'created' | 'newMentions'>): Promise<Post> {
     const [dto] = await this.toDtos(ctx, [row]);
-    const event: PostSavedEvent = { post: { ...dto!, canEdit: false, canDelete: false } };
+    const event: PostSavedEvent = { post: { ...dto!, canEdit: false, canDelete: false }, universeId: ctx.universe.id, ...what };
     this.events.emit(SceneEvents.postSaved, event);
     return dto!;
   }
@@ -166,7 +176,10 @@ export class PostsService {
   async toDtos(ctx: UniverseContext, rows: ScenePostRow[]): Promise<Post[]> {
     const [authors, briefs] = await Promise.all([
       this.users.publicProfiles(rows.map((r) => r.authorId).filter((id): id is string => id !== null)),
-      this.characters.briefs(ctx.universe.id, rows.map((r) => r.characterId).filter((id): id is string => id !== null)),
+      this.characters.briefs(ctx.universe.id, [
+        ...rows.map((r) => r.characterId).filter((id): id is string => id !== null),
+        ...rows.flatMap((r) => (r.deletedAt ? [] : r.mentions)),
+      ]),
     ]);
     const staff = this.scenes.isStaff(ctx);
     return rows.map((r) => {
@@ -180,6 +193,7 @@ export class PostsService {
         roll: deleted ? null : r.roll,
         author: r.authorId ? (authors.get(r.authorId) ?? null) : null,
         character: r.characterId ? (briefs.get(r.characterId) ?? null) : null,
+        mentions: deleted ? [] : r.mentions.flatMap((id) => briefs.get(id) ?? []),
         createdAt: r.createdAt.toISOString(),
         editedAt: r.editedAt?.toISOString() ?? null,
         deleted,

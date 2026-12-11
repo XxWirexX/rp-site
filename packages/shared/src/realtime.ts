@@ -1,3 +1,4 @@
+import type { Notification } from './notifications.js';
 import type { Post } from './scenes.js';
 
 /**
@@ -28,6 +29,8 @@ export interface ServerToClientEvents {
   'scene:updated': (payload: { sceneId: string }) => void;
   /** Je n'ai plus accès à la scène (retiré d'une scène privée). */
   'scene:kicked': (payload: { sceneId: string }) => void;
+  /** Une notification pour moi (envoyée à toutes mes connexions ouvertes). */
+  'notification:new': (notification: Notification) => void;
 }
 
 export type JoinAck = { ok: true } | { ok: false; error: string };

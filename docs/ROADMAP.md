@@ -77,6 +77,30 @@ Règle de conception dès le MVP : même avec un seul univers, chaque donnée ap
 
 ---
 
+## Avancement (11 décembre 2026)
+
+Fait et déployé : comptes (email + Discord), univers et fiches configurables, persos et recrutement, lieux et scènes, posts et dés, temps réel.
+En cours (PR 9) : notifications in-app (mention, réponse dans ma scène, invitation, fiche validée), mentions `@Perso`, file « à toi de répondre », accueil « Premiers pas ».
+
+Reste pour le MVP, dans l'ordre prévu :
+1. Notifications par email (BullMQ + SMTP), réglables par joueur
+2. Staff : rôles fins, narrateur / PNJ, signalement, sanctions, journal
+3. URL par page (router) : lien direct vers une scène, une fiche
+4. Espace HRP (annonces, discussion) et messages privés
+5. Wiki, recherche, sauvegardes
+
+## Chantier UX/UI (une fois la base fonctionnelle solide)
+
+Retour de Wire (11 décembre) : aujourd'hui on ne comprend pas intuitivement comment faire du RP. Jusqu'ici on a construit le fonctionnel ; un accueil « Premiers pas » minimal existe depuis la PR 9. Le vrai chantier, à mener après le MVP fonctionnel :
+- **Parcours du nouveau joueur** de bout en bout : inscription → règlement → création de perso guidée → validation → première scène, avec des écrans vides qui expliquent quoi faire
+- **Navigation** repensée : menus, URLs partageables, retour arrière du navigateur, accès rapide à « mes scènes »
+- **Écran de scène** : lecture confortable des longs posts, éditeur plus riche (aperçu, barre de mise en forme), sélecteur de perso plus visible
+- **Mobile d'abord** : le RP se fait beaucoup sur téléphone (29)
+- **Identité visuelle** : thème, typographie, thèmes par univers
+- Tests avec 2-3 joueurs du RP d'origine pour repérer ce qui bloque
+
+---
+
 ## V2 : les modules de jeu (un par un, dans cet ordre suggéré)
 
 1. **Inventaire, monnaie et boutiques** : le gros manque côté Discord (12.1 à 12.3)

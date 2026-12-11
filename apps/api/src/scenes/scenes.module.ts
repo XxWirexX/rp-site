@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { CharactersModule } from '../characters/characters.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { UniversesModule } from '../universes/universes.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { LocationsController } from './locations.controller.js';
@@ -9,6 +10,7 @@ import { PostsController } from './posts.controller.js';
 import { PostsService } from './posts.service.js';
 import { PresenceService } from './presence.service.js';
 import { ScenesGateway } from './scenes.gateway.js';
+import { SceneNotificationsListener } from './scene-notifications.listener.js';
 import { ScenesController } from './scenes.controller.js';
 import { ScenesService } from './scenes.service.js';
 
@@ -20,13 +22,16 @@ import { ScenesService } from './scenes.service.js';
  * - ScenesGateway + PresenceService : le temps réel par-dessus (posts en direct,
  *   qui regarde la scène, « en train d'écrire »).
  *
+ * - SceneNotificationsListener : notifie mentions, réponses et invitations
+ *   (via NotificationsModule), en écoutant les mêmes événements que le gateway.
+ *
  * Il importe CharactersModule (qui exporte CharactersService) pour savoir sous
  * quel perso un joueur a le droit d'écrire, sans lire la table `characters` lui-même.
  */
 @Module({
-  imports: [AuthModule, UniversesModule, UsersModule, CharactersModule],
+  imports: [AuthModule, UniversesModule, UsersModule, CharactersModule, NotificationsModule],
   controllers: [LocationsController, ScenesController, PostsController],
   // Concept Nest : un gateway se déclare dans `providers`, comme un service.
-  providers: [LocationsService, ScenesService, PostsService, PresenceService, ScenesGateway],
+  providers: [LocationsService, ScenesService, PostsService, PresenceService, ScenesGateway, SceneNotificationsListener],
 })
 export class ScenesModule {}
