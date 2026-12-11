@@ -1,8 +1,9 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { and, count, desc, eq, exists, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import { sceneParticipants, scenePosts, scenes, type Database, type SceneRow } from '@kataru/db';
-import { hasRole, type Scene, type UpdateSceneInput } from '@kataru/shared';
+import { and, count, desc, eq, exists, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { characters, sceneParticipants, scenePosts, scenes, type Database, type SceneRow } from '@kataru/db';
+import { excerptAround, hasRole, type Scene, type SearchPostHit, type UpdateSceneInput } from '@kataru/shared';
+import { contains } from '../common/like.js';
 import { DATABASE } from '../database/database.module.js';
 import { StaffLogService } from '../staff/staff-log.service.js';
 import { CharactersService } from '../characters/characters.service.js';
@@ -194,6 +195,59 @@ export class ScenesService {
 
   canManage(ctx: UniverseContext, row: SceneRow): boolean {
     return this.isStaff(ctx) || row.createdBy === ctx.member.userId;
+  }
+
+  /** Recherche : les scènes lisibles dont le titre contient `q`, les plus actives d'abord. */
+  async search(ctx: UniverseContext, q: string, limit = 10): Promise<Scene[]> {
+    const rows = await this.db
+      .select()
+      .from(scenes)
+      .where(and(eq(scenes.universeId, ctx.universe.id), this.visibleTo(ctx), ilike(scenes.title, contains(q))))
+      .orderBy(sql`${scenes.lastPostAt} desc nulls last`)
+      .limit(limit);
+    return this.toDtos(ctx, rows);
+  }
+
+  /**
+   * Recherche dans le texte des posts (récit et HRP, hors jets et suppressions),
+   * seulement dans les scènes que je peux lire. Les plus récents d'abord.
+   */
+  async searchPosts(ctx: UniverseContext, q: string, limit = 15): Promise<SearchPostHit[]> {
+    const rows = await this.db
+      .select({
+        id: scenePosts.id,
+        sceneId: scenes.id,
+        locationId: scenes.locationId,
+        sceneTitle: scenes.title,
+        kind: scenePosts.kind,
+        body: scenePosts.body,
+        npcName: scenePosts.npcName,
+        characterName: characters.name,
+        createdAt: scenePosts.createdAt,
+      })
+      .from(scenePosts)
+      .innerJoin(scenes, eq(scenes.id, scenePosts.sceneId))
+      .leftJoin(characters, eq(characters.id, scenePosts.characterId))
+      .where(
+        and(
+          eq(scenes.universeId, ctx.universe.id),
+          this.visibleTo(ctx),
+          isNull(scenePosts.deletedAt),
+          inArray(scenePosts.kind, ['ic', 'ooc', 'narration']),
+          ilike(scenePosts.body, contains(q)),
+        ),
+      )
+      .orderBy(desc(scenePosts.createdAt))
+      .limit(limit);
+    return rows.map((r) => ({
+      id: r.id,
+      sceneId: r.sceneId,
+      locationId: r.locationId,
+      sceneTitle: r.sceneTitle,
+      author: r.kind === 'narration' ? (r.npcName ?? 'Narrateur') : r.kind === 'ooc' ? 'HRP' : (r.characterName ?? 'Perso supprimé'),
+      excerpt: excerptAround(r.body, q.trim(), 60),
+      createdAt: r.createdAt.toISOString(),
+    }));
   }
 
   /** La scène, si je peux la lire ; sinon 404 (on ne révèle pas qu'une scène privée existe). */

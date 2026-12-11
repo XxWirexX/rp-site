@@ -73,3 +73,13 @@ export function excerptAround(body: string, q: string, radius = 80): string {
   const end = Math.min(flat.length, i + q.length + radius);
   return (start > 0 ? '…' : '') + flat.slice(start, end) + (end < flat.length ? '…' : '');
 }
+
+/** Le texte d'une page sans sa mise en forme (pour les extraits de recherche). */
+export function wikiPlain(body: string): string {
+  return body
+    .replace(/^#{1,3}\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/\[\[([^[\]\n]+)\]\]/g, '$1')
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1');
+}

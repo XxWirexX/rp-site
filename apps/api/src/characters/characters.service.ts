@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, count, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, ne } from 'drizzle-orm';
 import { characterComments, characters, type CharacterRow, type Database } from '@kataru/db';
 import {
   buildSheetSchema,
@@ -13,6 +13,7 @@ import {
   type SheetValues,
 } from '@kataru/shared';
 import { z } from 'zod';
+import { contains } from '../common/like.js';
 import { DATABASE } from '../database/database.module.js';
 import { StaffLogService } from '../staff/staff-log.service.js';
 import { UsersService } from '../users/users.service.js';
@@ -45,6 +46,21 @@ export class CharactersService {
         ne(characters.status, 'archived'),
       ),
       orderBy: asc(characters.name),
+    });
+    return this.toDtos(ctx, rows);
+  }
+
+  /** Recherche dans l'annuaire : persos validés (hors archivés) dont le nom contient `q`. */
+  async search(ctx: UniverseContext, q: string, limit = 10): Promise<Character[]> {
+    const rows = await this.db.query.characters.findMany({
+      where: and(
+        eq(characters.universeId, ctx.universe.id),
+        eq(characters.reviewStatus, 'approved'),
+        ne(characters.status, 'archived'),
+        ilike(characters.name, contains(q)),
+      ),
+      orderBy: asc(characters.name),
+      limit,
     });
     return this.toDtos(ctx, rows);
   }

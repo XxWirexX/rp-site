@@ -13,6 +13,7 @@ import { StaffLogModule } from './staff/staff-log.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { CommunityModule } from './community/community.module.js';
 import { WikiModule } from './wiki/wiki.module.js';
+import { SearchModule } from './search/search.module.js';
 import { DevModule } from './dev/dev.module.js';
 
 /**
@@ -36,6 +37,7 @@ import { DevModule } from './dev/dev.module.js';
     StaffModule,
     CommunityModule,
     WikiModule,
+    SearchModule,
     // Outils de la phase de dev (reset du profil). À retirer avant l'ouverture publique.
     DevModule,
   ],
