@@ -5,13 +5,14 @@ import { CharacterAvatar } from '../characters/CharacterAvatar';
 import type { Mode as CharacterMode } from '../characters/CharactersPanel';
 import { fetchMyScenes, fetchToReply } from '../notifications/api';
 import { fetchLocations } from '../scenes/api';
-import { FORMAT_HELP } from '../scenes/RichText';
 
 export type Go = {
   scene: (scene: { id: string; locationId: string }) => void;
   characters: (initial?: CharacterMode) => void;
   world: () => void;
   hrp: () => void;
+  guide: () => void;
+  wiki: () => void;
   universe: () => void;
 };
 
@@ -76,7 +77,7 @@ function FirstSteps({ view, mine, isStaff, inScene, go }: { view: UniverseView; 
     {
       done: inScene,
       title: 'Joue ta première scène',
-      help: 'Va dans « Lieux », choisis un endroit, puis rejoins une scène ouverte (écris simplement dedans) ou ouvre la tienne.',
+      help: 'Dans « Lieux et scènes », choisis un endroit, puis écris dans une scène ouverte pour la rejoindre, ou ouvre la tienne. Le guide du joueur explique tout.',
       action: approved ? { label: 'Explorer les lieux', run: go.world } : undefined,
     },
   ];
@@ -126,33 +127,33 @@ function FirstSteps({ view, mine, isStaff, inScene, go }: { view: UniverseView; 
   );
 }
 
-/** Le mode d'emploi en quelques lignes, repliable. */
-function HowTo() {
+/** L'en-tête de l'accueil : l'univers, sa présentation, et où apprendre à jouer. */
+function Welcome({ view, go }: { view: UniverseView; go: Go }) {
+  const [more, setMore] = useState(false);
+  const description = view.universe.description?.trim();
+  const long = (description?.length ?? 0) > 280;
   return (
-    <details className="rounded-lg border border-stone-800 p-4 text-sm">
-      <summary className="cursor-pointer font-semibold">Comment on joue ici ?</summary>
-      <ul className="mt-3 list-disc space-y-2 pl-5 text-stone-300">
-        <li>
-          <strong>Lieux</strong> : le monde est découpé en lieux (pays › village › endroit). Chaque lieu contient des <strong>scènes</strong>.
-        </li>
-        <li>
-          <strong>Une scène</strong> = un moment de RP entre quelques persos. <em>Ouverte</em> : n’importe qui peut la rejoindre en y écrivant.{' '}
-          <em>Privée</em> : sur invitation.
-        </li>
-        <li>
-          <strong>Récit</strong> : tu écris <em>en tant que</em> ton perso (choisis-le au-dessus de la zone de texte). <strong>Coulisses</strong> : le HRP
-          de la scène (organisation, questions).
-        </li>
-        <li>
-          Mise en forme : <code className="text-amber-300">{FORMAT_HELP}</code>
-        </li>
-        <li>
-          <code className="text-amber-300">@Nom</code> mentionne un perso : son joueur est notifié. Tu es aussi prévenu quand quelqu’un écrit dans une
-          de tes scènes.
-        </li>
-        <li>Pas de pression : le RP marche en direct comme en différé. Reviens quand tu veux, « À toi de répondre » te dit où on t’attend.</li>
-      </ul>
-    </details>
+    <section className="space-y-2 rounded-lg border border-stone-800 bg-gradient-to-br from-amber-950/30 to-transparent p-4 sm:p-5">
+      <h2 className="text-2xl font-semibold">Bienvenue dans {view.universe.name}</h2>
+      {description && (
+        <p className="whitespace-pre-wrap text-stone-300">
+          {long && !more ? `${description.slice(0, 280)}…` : description}{' '}
+          {long && (
+            <button onClick={() => setMore(!more)} className="text-sm text-amber-400 hover:text-amber-300">
+              {more ? 'Moins' : 'Lire la suite'}
+            </button>
+          )}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 pt-1 text-sm">
+        <button onClick={go.guide} className="rounded border border-stone-700 px-3 py-1 hover:border-stone-500">
+          ❓ Comment on joue ?
+        </button>
+        <button onClick={go.wiki} className="rounded border border-stone-700 px-3 py-1 hover:border-stone-500">
+          📖 Le wiki de l’univers
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -229,6 +230,7 @@ export function HomePanel({
 
   return (
     <div className="space-y-4">
+      <Welcome view={view} go={go} />
       {myScenes.isSuccess && <FirstSteps view={view} mine={mine} isStaff={isStaff} inScene={(myScenes.data?.length ?? 0) > 0} go={go} />}
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -276,7 +278,6 @@ export function HomePanel({
         </section>
       </div>
 
-      <HowTo />
     </div>
   );
 }

@@ -227,7 +227,14 @@ export function WorldPanel({
                 </button>
               </div>
             )}
-            {scenes.isSuccess && ongoing.length === 0 && <p className="text-sm text-stone-500">Personne ne joue ici pour l’instant.</p>}
+            {mode.kind !== 'new-scene' && playable.length === 0 && (
+              <p className="text-sm text-stone-500">Pour ouvrir ou rejoindre une scène, il te faut un perso validé par le staff. Tu peux déjà lire les scènes.</p>
+            )}
+            {scenes.isSuccess && ongoing.length === 0 && (
+              <p className="text-sm text-stone-500">
+                Personne ne joue ici pour l’instant.{playable.length > 0 && ' Lance la première scène : donne-lui un titre, puis écris le premier post.'}
+              </p>
+            )}
             <ul className="space-y-2">
               {ongoing.map((s) => (
                 <SceneCard key={s.id} scene={s} onOpen={() => setSceneId(s.id)} />

@@ -22,7 +22,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  *   met juste l'URL à jour, sans être reconstruit (il garde ses formulaires ouverts).
  */
 
-export type Page = 'home' | 'world' | 'hrp' | 'messages' | 'wiki' | 'search' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
+export type Page = 'home' | 'world' | 'hrp' | 'messages' | 'wiki' | 'search' | 'guide' | 'mine' | 'all' | 'queue' | 'staff' | 'universe' | 'profile';
 
 export type Route = {
   slug: string | null;
@@ -46,6 +46,7 @@ const SEGMENTS: Record<Exclude<Page, 'home'>, string> = {
   messages: 'messages',
   wiki: 'wiki',
   search: 'recherche',
+  guide: 'guide',
   mine: 'persos',
   all: 'annuaire',
   queue: 'validation',
