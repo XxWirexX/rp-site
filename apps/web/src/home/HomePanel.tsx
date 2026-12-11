@@ -28,7 +28,9 @@ type Step = { done: boolean; title: string; help: string; action?: { label: stri
  */
 function FirstSteps({ view, mine, isStaff, inScene, go }: { view: UniverseView; mine: Character[]; isStaff: boolean; inScene: boolean; go: Go }) {
   const locations = useQuery({ queryKey: ['locations'], queryFn: fetchLocations });
-  const [hidden, setHidden] = useState(() => localStorage.getItem('kataru:first-steps-hidden') === '1');
+  // Un parcours par univers : on peut le masquer ici et le suivre ailleurs.
+  const hideKey = `kataru:first-steps-hidden:${view.universe.slug}`;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(hideKey) === '1');
 
   const submitted = mine.some((c) => c.reviewStatus !== 'draft' && c.reviewStatus !== 'rejected');
   const approved = mine.some((c) => c.reviewStatus === 'approved' && c.status === 'active');
@@ -86,14 +88,14 @@ function FirstSteps({ view, mine, isStaff, inScene, go }: { view: UniverseView; 
     <section className="space-y-3 rounded-lg border border-amber-900/60 bg-amber-950/20 p-4">
       <header className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">Premiers pas</h2>
+          <h2 className="text-lg font-semibold">Premiers pas dans {view.universe.name}</h2>
           <p className="text-sm text-stone-400">
             Encore {left} étape{left > 1 ? 's' : ''} avant de jouer.
           </p>
         </div>
         <button
           onClick={() => {
-            localStorage.setItem('kataru:first-steps-hidden', '1');
+            localStorage.setItem(hideKey, '1');
             setHidden(true);
           }}
           className="text-xs text-stone-500 hover:text-stone-300"

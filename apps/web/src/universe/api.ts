@@ -2,7 +2,9 @@ import {
   characterCommentListSchema,
   characterListSchema,
   characterSchema,
+  universeSummaryListSchema,
   universeViewSchema,
+  type CreateUniverseInput,
   type CreateCharacterInput,
   type ReviewDecisionInput,
   type SheetTemplate,
@@ -12,6 +14,18 @@ import {
 import { request } from '../auth/api';
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+
+// ── Catalogue des univers ────────────────────────────────────────────────────
+
+export const fetchUniverses = async () => universeSummaryListSchema.parse(await request('/universes'));
+
+export const createUniverse = async (input: CreateUniverseInput) =>
+  universeViewSchema.parse(await request('/universes', json('POST', input)));
+
+export const joinUniverse = async (slug: string) =>
+  universeViewSchema.parse(await request(`/universes/${encodeURIComponent(slug)}/join`, { method: 'POST' }));
+
+// ── Univers courant ──────────────────────────────────────────────────────────
 
 export const fetchUniverse = async () => universeViewSchema.parse(await request('/universe'));
 

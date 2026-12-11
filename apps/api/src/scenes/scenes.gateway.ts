@@ -111,7 +111,7 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     if (!parsed.success) return { ok: false, error: 'Requête invalide' };
     const { sceneId } = parsed.data;
     try {
-      const scene = await this.scenes.findReadable(await this.context(socket.data.userId), sceneId);
+      const scene = await this.scenes.findReadable(await this.context(socket.data.userId, sceneId), sceneId);
       await socket.join(room(sceneId));
       this.presence.add(sceneId, socket.id, { viewer: socket.data.viewer, locationId: scene.locationId, open: scene.visibility === 'open' });
       this.broadcastPresence(sceneId);
@@ -137,8 +137,8 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     const { sceneId, channel, characterId } = parsed.data;
     let characterName: string | null = null;
     if (characterId && channel === 'story') {
-      const universe = await this.universes.getDefault();
-      const brief = (await this.characters.briefs(universe.id, [characterId])).get(characterId);
+      const universeId = await this.scenes.universeIdOf(sceneId);
+      const brief = universeId && (await this.characters.briefs(universeId, [characterId])).get(characterId);
       // On n'annonce que ses propres persos.
       if (brief && brief.ownerId === socket.data.userId) characterName = brief.name;
     }
@@ -173,7 +173,7 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     const sockets = await this.server.in(room(sceneId)).fetchSockets();
     for (const s of sockets) {
       try {
-        const scene = await this.scenes.findReadable(await this.context(s.data.userId), sceneId);
+        const scene = await this.scenes.findReadable(await this.context(s.data.userId, sceneId), sceneId);
         this.presence.add(sceneId, s.id, { viewer: s.data.viewer, locationId: scene.locationId, open: scene.visibility === 'open' });
       } catch {
         s.leave(room(sceneId));
@@ -196,10 +196,16 @@ export class ScenesGateway implements OnGatewayInit, OnGatewayConnection, OnGate
     this.server.to(room(sceneId)).emit('scene:presence', { sceneId, viewers: this.presence.viewers(sceneId) });
   }
 
-  /** Le même contexte que l'UniverseGuard construit pour les routes HTTP. */
-  private async context(userId: string): Promise<UniverseContext> {
-    const universe = await this.universes.getDefault();
-    return { universe, member: await this.universes.ensureMember(universe.id, userId) };
+  /**
+   * Le même contexte que l'UniverseGuard construit pour les routes HTTP. Ici
+   * pas d'en-tête : l'univers est celui de la scène, et il faut en être membre.
+   */
+  private async context(userId: string, sceneId: string): Promise<UniverseContext> {
+    const universeId = await this.scenes.universeIdOf(sceneId);
+    const universe = universeId ? await this.universes.findById(universeId) : undefined;
+    const member = universe ? await this.universes.getMember(universe.id, userId) : undefined;
+    if (!universe || !member) throw new NotFoundException('Scène introuvable');
+    return { universe, member };
   }
 }
 

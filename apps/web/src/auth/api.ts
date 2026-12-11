@@ -1,4 +1,4 @@
-import { meSchema, type LoginInput, type Me, type RegisterInput, type UpdateProfileInput } from '@kataru/shared';
+import { UNIVERSE_HEADER, meSchema, type LoginInput, type Me, type RegisterInput, type UpdateProfileInput } from '@kataru/shared';
 
 /** Erreur renvoyée par l'API, avec les erreurs par champ quand la validation échoue. */
 export class ApiError extends Error {
@@ -11,11 +11,17 @@ export class ApiError extends Error {
   }
 }
 
+/** L'univers dans lequel on joue (son slug) : envoyé avec chaque requête. */
+let currentUniverse: string | null = null;
+export function setRequestUniverse(slug: string | null) {
+  currentUniverse = slug;
+}
+
 export async function request(path: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(`/api${path}`, {
-    ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
-  });
+  const headers: Record<string, string> = {};
+  if (init?.body) headers['Content-Type'] = 'application/json';
+  if (currentUniverse) headers[UNIVERSE_HEADER] = currentUniverse;
+  const res = await fetch(`/api${path}`, { ...init, headers });
   if (res.status === 204) return null;
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {

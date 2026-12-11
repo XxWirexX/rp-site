@@ -107,7 +107,7 @@ export function TemplateEditor({ template }: { template: SheetTemplate }) {
       <header>
         <h2 className="text-xl font-semibold">Modèle de fiche</h2>
         <p className="text-sm text-stone-400">
-          Les champs que chaque perso remplit. Les fiches existantes ne sont pas effacées : un champ retiré est
+          Les champs que chaque perso de cet univers remplit (un autre univers a son propre modèle). Les fiches existantes ne sont pas effacées : un champ retiré est
           seulement masqué, un nouveau champ est vide.
         </p>
       </header>

@@ -1,6 +1,7 @@
 import { hasRole, type Me } from '@kataru/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ApiError } from '../auth/api';
 import { ProfilePanel } from '../auth/ProfilePanel';
 import { DevZone } from '../dev/DevZone';
 import { CharacterSelector } from '../characters/CharacterSelector';
@@ -15,7 +16,7 @@ import { UniverseSettings } from './UniverseSettings';
 type Tab = 'home' | 'world' | 'mine' | 'all' | 'queue' | 'universe' | 'profile';
 
 /** L'application une fois connecté : barre du haut avec le sélecteur de perso, puis les onglets. */
-export function Shell({ me }: { me: Me }) {
+export function Shell({ me, onSwitch }: { me: Me; onSwitch: () => void }) {
   const universe = useQuery({ queryKey: ['universe'], queryFn: fetchUniverse });
   const mine = useQuery({ queryKey: ['characters', 'mine'], queryFn: fetchMyCharacters });
   const [tab, setTab] = useState<Tab>('home');
@@ -30,7 +31,18 @@ export function Shell({ me }: { me: Me }) {
   const queue = useQuery({ queryKey: ['characters', 'queue'], queryFn: fetchReviewQueue, enabled: isStaff });
 
   if (universe.isPending) return <p className="text-stone-400">Chargement de l’univers…</p>;
-  if (universe.isError) return <p className="text-red-400">{universe.error.message}</p>;
+  if (universe.isError) {
+    // Univers supprimé, ou dont je ne suis plus membre : retour au catalogue.
+    const lost = universe.error instanceof ApiError && (universe.error.status === 403 || universe.error.status === 404);
+    return (
+      <div className="space-y-2">
+        <p className="text-red-400">{lost ? 'Cet univers n’est plus accessible.' : universe.error.message}</p>
+        <button onClick={onSwitch} className="rounded border border-stone-700 px-3 py-1.5 text-sm hover:bg-stone-900">
+          Voir les univers
+        </button>
+      </div>
+    );
+  }
 
   const view = universe.data;
   const go: Go = {
@@ -56,7 +68,7 @@ export function Shell({ me }: { me: Me }) {
     ...(isStaff
       ? ([
           ['queue', `Validation${queue.data?.length ? ` (${queue.data.length})` : ''}`],
-          ['universe', 'Univers'],
+          ['universe', 'Réglages de l’univers'],
         ] as [Tab, string][])
       : []),
     ['profile', 'Profil'],
@@ -64,12 +76,18 @@ export function Shell({ me }: { me: Me }) {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-800 p-3">
-        <div>
-          <p className="font-semibold">{view.universe.name}</p>
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-900/60 bg-amber-950/10 p-3">
+        <div className="min-w-0">
+          <p className="text-xs uppercase tracking-wide text-amber-500/80">Univers</p>
+          <p className="flex flex-wrap items-baseline gap-x-3 text-xl font-semibold">
+            {view.universe.name}
+            <button onClick={onSwitch} className="text-xs font-normal text-stone-400 underline hover:text-stone-200">
+              Changer d’univers
+            </button>
+          </p>
           <p className="text-xs text-stone-500">
             @{me.username}
-            {view.myRole !== 'player' && ` · ${view.myRole === 'admin' ? 'admin' : 'MJ'}`}
+            {view.myRole !== 'player' && ` · ${view.myRole === 'admin' ? 'admin' : 'MJ'} de cet univers`}
           </p>
         </div>
         <CharacterSelector mine={mine.data ?? []} activeId={view.activeCharacterId} />
@@ -94,7 +112,7 @@ export function Shell({ me }: { me: Me }) {
         <HomePanel view={view} mine={mine.data ?? []} isStaff={isStaff} notifications={notifications.page} markRead={notifications.markRead} go={go} />
       )}
       {tab === 'world' && (
-        <WorldPanel key={target.n} initialScene={target.scene} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
+        <WorldPanel key={target.n} universeName={view.universe.name} initialScene={target.scene} isStaff={isStaff} mine={mine.data ?? []} activeId={view.activeCharacterId} meId={me.id} />
       )}
       {tab === 'mine' && <CharactersPanel key={`mine:${target.n}`} initial={target.character} view={view} scope="mine" meId={me.id} />}
       {tab === 'all' && <CharactersPanel key="all" view={view} scope="all" meId={me.id} />}

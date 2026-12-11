@@ -184,7 +184,12 @@ export function CharactersPanel({ view, scope, meId, initial }: { view: Universe
   return (
     <section className="space-y-3 rounded-lg border border-stone-800 p-4">
       <header className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">{titles[scope]}</h2>
+        <div>
+          <h2 className="text-xl font-semibold">{titles[scope]}</h2>
+          <p className="text-xs text-stone-500">
+            Dans l’univers {universe.name} : chaque univers a ses propres persos et son propre modèle de fiche.
+          </p>
+        </div>
         {scope === 'mine' && (
           <div className="flex items-center gap-3 text-sm text-stone-400">
             <span>

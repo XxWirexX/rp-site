@@ -38,6 +38,32 @@ export const universeViewSchema = z.object({
 });
 export type UniverseView = z.infer<typeof universeViewSchema>;
 
+/**
+ * En-tête HTTP qui dit dans quel univers on agit (son slug). Le front l'ajoute
+ * à chaque requête ; sans lui, l'API prend l'univers historique « default ».
+ */
+export const UNIVERSE_HEADER = 'x-kataru-universe';
+
+/** GET /api/universes : un univers du catalogue, et ma place dedans si j'en suis membre. */
+export const universeSummarySchema = z.object({
+  id: z.uuid(),
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  memberCount: z.int(),
+  /** Mon rôle si je suis membre, sinon null (je peux le rejoindre). */
+  myRole: universeRoleSchema.nullable(),
+});
+export type UniverseSummary = z.infer<typeof universeSummarySchema>;
+export const universeSummaryListSchema = z.array(universeSummarySchema);
+
+/** POST /api/universes : créer un univers (on en devient l'admin). */
+export const createUniverseSchema = z.object({
+  name: z.string().trim().min(1, 'Nom requis').max(80),
+  description: z.string().trim().max(2000).nullable().optional(),
+});
+export type CreateUniverseInput = z.infer<typeof createUniverseSchema>;
+
 /** PATCH /api/universe (admin). */
 export const updateUniverseSchema = z
   .object({
