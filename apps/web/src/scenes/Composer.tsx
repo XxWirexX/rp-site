@@ -13,6 +13,11 @@ function readRoll(text: string): { formula: string; label: string } | null {
   return m ? { formula: m[1]!, label: m[2]!.trim() } : null;
 }
 
+/** Valeurs spéciales du sélecteur « En tant que » (staff). */
+const NARRATOR = '__narrator';
+const NPC = '__npc';
+const isPersona = (id: string) => id === NARRATOR || id === NPC;
+
 /** Le `@début de nom` juste avant le curseur, s'il y en a un. */
 function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   const m = /(^|\s)@([^@\n]{0,30})$/u.exec(text.slice(0, caret));
@@ -29,6 +34,7 @@ export function Composer({
   channel,
   playable,
   activeId,
+  isStaff = false,
   disabled,
   onPosted,
 }: {
@@ -36,12 +42,15 @@ export function Composer({
   channel: Channel;
   playable: Character[];
   activeId: string | null;
+  /** Le staff peut aussi écrire en narrateur ou au nom d'un PNJ. */
+  isStaff?: boolean;
   disabled?: string;
   onPosted: (p: Post) => void;
 }) {
   const draftKey = `kataru:draft:${sceneId}:${channel}`;
   const [text, setText] = useState(() => localStorage.getItem(draftKey) ?? '');
-  const [characterId, setCharacterId] = useState(playable.find((c) => c.id === activeId)?.id ?? playable[0]?.id ?? '');
+  const [characterId, setCharacterId] = useState(playable.find((c) => c.id === activeId)?.id ?? playable[0]?.id ?? (isStaff ? NARRATOR : ''));
+  const [npcName, setNpcName] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
   // Les persos qu'on peut mentionner : l'annuaire (déjà en cache la plupart du temps).
@@ -76,8 +85,10 @@ export function Composer({
   const send = useMutation({
     mutationFn: () => {
       let input: CreatePostInput;
-      if (roll) input = { kind: 'roll', formula: roll.formula, label: roll.label, characterId: characterId || null };
+      if (roll) input = { kind: 'roll', formula: roll.formula, label: roll.label, characterId: isPersona(characterId) ? null : characterId || null };
       else if (channel === 'ooc') input = { kind: 'ooc', body: text };
+      else if (characterId === NARRATOR) input = { kind: 'narration', npcName: null, body: text };
+      else if (characterId === NPC) input = { kind: 'narration', npcName: npcName.trim(), body: text };
       else input = { kind: 'ic', characterId, body: text };
       return createPost(sceneId, input);
     },
@@ -87,7 +98,7 @@ export function Composer({
     },
   });
 
-  const needsCharacter = channel === 'story' && !roll && !characterId;
+  const needsCharacter = channel === 'story' && !roll && (!characterId || (characterId === NPC && !npcName.trim()));
   const canSend = text.trim() && !needsCharacter && !badFormula && !send.isPending;
 
   function onSubmit(e?: FormEvent) {
@@ -112,7 +123,7 @@ export function Composer({
       {channel === 'story' && (
         <div className="flex items-center gap-2 text-sm">
           <span className="text-stone-400">En tant que</span>
-          {playable.length === 0 ? (
+          {playable.length === 0 && !isStaff ? (
             <span className="text-stone-500">aucun perso validé et actif</span>
           ) : (
             <select
@@ -126,7 +137,22 @@ export function Composer({
                   {c.name}
                 </option>
               ))}
+              {isStaff && (
+                <optgroup label="Staff">
+                  <option value={NARRATOR}>Narrateur</option>
+                  <option value={NPC}>Un PNJ…</option>
+                </optgroup>
+              )}
             </select>
+          )}
+          {characterId === NPC && (
+            <input
+              value={npcName}
+              onChange={(e) => setNpcName(e.target.value)}
+              maxLength={80}
+              placeholder="Nom du PNJ (ex. Le tavernier)"
+              className="rounded border border-stone-700 bg-stone-900 px-2 py-1"
+            />
           )}
         </div>
       )}
@@ -138,7 +164,8 @@ export function Composer({
         onChange={(e) => {
           setText(e.target.value);
           setCaret(e.target.selectionStart);
-          if (e.target.value.trim() && !readRoll(e.target.value)) signalTyping(sceneId, channel, channel === 'story' ? characterId || null : null);
+          if (e.target.value.trim() && !readRoll(e.target.value))
+            signalTyping(sceneId, channel, channel === 'story' && !isPersona(characterId) ? characterId || null : null);
         }}
         onKeyDown={onKeyDown}
         placeholder={

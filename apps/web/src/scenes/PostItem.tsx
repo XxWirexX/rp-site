@@ -87,18 +87,37 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
     );
   }
 
+  // Le narrateur : un encart à part, sans avatar. Un PNJ : comme un perso, avec un badge.
+  if (post.kind === 'narration' && !post.npcName && !editing) {
+    return (
+      <li className="group rounded border-l-2 border-amber-700/70 bg-amber-950/10 px-4 py-2">
+        <div className="mb-1 flex flex-wrap items-baseline gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-amber-500/90">Narrateur</span>
+          {meta}
+          {actions}
+        </div>
+        <RichText text={post.body} mentions={post.mentions} />
+        {history && <Revisions post={post} />}
+        {remove.isError && <p className="text-sm text-red-400">{remove.error.message}</p>}
+      </li>
+    );
+  }
+
   return (
     <li className="group flex gap-3 rounded px-3 py-2 hover:bg-stone-900/40">
       {post.kind === 'ic' && who ? (
         <CharacterAvatar character={who} size="h-10 w-10" />
+      ) : post.kind === 'narration' ? (
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-950 text-xs text-amber-400">PNJ</div>
       ) : (
         <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-stone-800 text-xs text-stone-400">HRP</div>
       )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-2">
           <span className="font-semibold" style={who?.color ? { color: who.color } : undefined}>
-            {post.kind === 'ic' && !who ? 'Perso supprimé' : name}
+            {post.kind === 'narration' ? (post.npcName ?? 'Narrateur') : post.kind === 'ic' && !who ? 'Perso supprimé' : name}
           </span>
+          {post.kind === 'narration' && <span className="rounded bg-amber-950 px-1 text-[10px] uppercase text-amber-400">PNJ · {post.author?.displayName ?? 'staff'}</span>}
           {meta}
           {actions}
         </div>
@@ -115,7 +134,7 @@ export function PostItem({ post, onChange }: { post: Post; onChange: (p: Post) =
               </button>
             </div>
           </div>
-        ) : post.kind === 'ic' ? (
+        ) : post.kind === 'ic' || post.kind === 'narration' ? (
           <RichText text={post.body} color={who?.color} mentions={post.mentions} />
         ) : (
           <RichText text={post.body} plain mentions={post.mentions} />

@@ -9,6 +9,8 @@ import { UniversesModule } from './universes/universes.module.js';
 import { CharactersModule } from './characters/characters.module.js';
 import { ScenesModule } from './scenes/scenes.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { StaffLogModule } from './staff/staff-log.module.js';
+import { StaffModule } from './staff/staff.module.js';
 import { DevModule } from './dev/dev.module.js';
 
 /**
@@ -21,6 +23,7 @@ import { DevModule } from './dev/dev.module.js';
     // Bus d'événements internes (« un post a été enregistré »…), écouté avec @OnEvent.
     EventEmitterModule.forRoot(),
     DatabaseModule,
+    StaffLogModule,
     HealthModule,
     UsersModule,
     AuthModule,
@@ -28,6 +31,7 @@ import { DevModule } from './dev/dev.module.js';
     CharactersModule,
     ScenesModule,
     NotificationsModule,
+    StaffModule,
     // Outils de la phase de dev (reset du profil). À retirer avant l'ouverture publique.
     DevModule,
   ],

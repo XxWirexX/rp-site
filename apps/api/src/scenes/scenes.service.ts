@@ -4,6 +4,7 @@ import { and, count, desc, eq, exists, inArray, isNull, or, sql, type SQL } from
 import { sceneParticipants, scenePosts, scenes, type Database, type SceneRow } from '@kataru/db';
 import { hasRole, type Scene, type UpdateSceneInput } from '@kataru/shared';
 import { DATABASE } from '../database/database.module.js';
+import { StaffLogService } from '../staff/staff-log.service.js';
 import { CharactersService } from '../characters/characters.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
@@ -23,6 +24,7 @@ import { UniversesService } from '../universes/universes.service.js';
 export class ScenesService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
+    private readonly staffLog: StaffLogService,
     private readonly locations: LocationsService,
     private readonly characters: CharactersService,
     private readonly users: UsersService,
@@ -59,7 +61,7 @@ export class ScenesService {
     const lastAuthor = sql`(
       select ${scenePosts.authorId} from ${scenePosts}
       where ${scenePosts.sceneId} = ${scenes.id}
-        and ${scenePosts.kind} in ('ic', 'roll')
+        and ${scenePosts.kind} in ('ic', 'roll', 'narration')
         and ${scenePosts.deletedAt} is null
       order by ${scenePosts.createdAt} desc, ${scenePosts.id} desc
       limit 1
@@ -142,6 +144,10 @@ export class ScenesService {
       .where(eq(scenes.id, id));
     this.events.emit(SceneEvents.updated, { sceneId: id });
     if (body.visibility === 'private' && row.visibility === 'open') this.events.emit(SceneEvents.accessChanged, { sceneId: id });
+    if (row.createdBy !== ctx.member.userId) {
+      const changes = Object.entries(body).map(([k, v]) => `${k} : ${String(v)}`).join(', ');
+      await this.staffLog.record(ctx, { action: 'scene.update', targetType: 'scene', targetId: id, targetLabel: row.title, detail: { changes } });
+    }
     return this.get(ctx, id);
   }
 
@@ -173,6 +179,11 @@ export class ScenesService {
       .where(and(eq(sceneParticipants.sceneId, id), eq(sceneParticipants.characterId, characterId)));
     this.events.emit(SceneEvents.updated, { sceneId: id });
     if (row.visibility === 'private') this.events.emit(SceneEvents.accessChanged, { sceneId: id });
+    // Retirer le perso d'un autre, dans la scène d'un autre : c'est une décision du staff.
+    if (participant.userId !== ctx.member.userId && row.createdBy !== ctx.member.userId) {
+      const brief = (await this.characters.briefs(ctx.universe.id, [characterId])).get(characterId);
+      await this.staffLog.record(ctx, { action: 'scene.participant.remove', targetType: 'scene', targetId: id, targetLabel: row.title, detail: { character: brief?.name } });
+    }
   }
 
   // ── Utilisé par PostsService (et bientôt par le temps réel) ───────────────
@@ -285,7 +296,7 @@ export class ScenesService {
       this.db
         .select({ sceneId: scenePosts.sceneId, n: count() })
         .from(scenePosts)
-        .where(and(inArray(scenePosts.sceneId, ids), inArray(scenePosts.kind, ['ic', 'roll']), isNull(scenePosts.deletedAt)))
+        .where(and(inArray(scenePosts.sceneId, ids), inArray(scenePosts.kind, ['ic', 'roll', 'narration']), isNull(scenePosts.deletedAt)))
         .groupBy(scenePosts.sceneId),
       this.users.publicProfiles(rows.map((r) => r.createdBy).filter((id): id is string => id !== null)),
     ]);

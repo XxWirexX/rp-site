@@ -3,6 +3,7 @@ import { and, asc, count, eq } from 'drizzle-orm';
 import { locations, scenes, type Database, type LocationRow } from '@kataru/db';
 import type { CreateLocationInput, Location, UpdateLocationInput } from '@kataru/shared';
 import { DATABASE } from '../database/database.module.js';
+import { StaffLogService } from '../staff/staff-log.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 
 /** Profondeur maximale de l'arbre (pays > région > village > quartier > lieu…). */
@@ -14,7 +15,10 @@ const MAX_DEPTH = 8;
  */
 @Injectable()
 export class LocationsService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly staffLog: StaffLogService,
+  ) {}
 
   /** Tous les lieux, à plat : le front les range en arbre (buildLocationTree). */
   async list(ctx: UniverseContext, ongoing: Map<string, number>): Promise<Location[]> {
@@ -46,6 +50,7 @@ export class LocationsService {
         position: body.position,
       })
       .returning();
+    await this.staffLog.record(ctx, { action: 'location.create', targetType: 'location', targetId: row!.id, targetLabel: row!.name });
     return row!;
   }
 
@@ -64,6 +69,7 @@ export class LocationsService {
       .set({ ...body, updatedAt: new Date() })
       .where(eq(locations.id, id))
       .returning();
+    await this.staffLog.record(ctx, { action: 'location.update', targetType: 'location', targetId: id, targetLabel: row!.name });
     return row!;
   }
 
@@ -72,12 +78,13 @@ export class LocationsService {
    * refuse plutôt que de tout effacer : il faut d'abord les déplacer.
    */
   async remove(ctx: UniverseContext, id: string): Promise<void> {
-    await this.find(ctx, id);
+    const location = await this.find(ctx, id);
     const [children] = await this.db.select({ n: count() }).from(locations).where(eq(locations.parentId, id));
     if (children!.n > 0) throw new ConflictException('Ce lieu contient des sous-lieux : déplace-les ou supprime-les d’abord');
     const [inside] = await this.db.select({ n: count() }).from(scenes).where(eq(scenes.locationId, id));
     if (inside!.n > 0) throw new ConflictException('Ce lieu contient des scènes : on ne le supprime pas pour ne pas perdre de RP');
     await this.db.delete(locations).where(eq(locations.id, id));
+    await this.staffLog.record(ctx, { action: 'location.delete', targetType: 'location', targetId: id, targetLabel: location.name });
   }
 
   toDto(r: LocationRow, ongoingScenes = 0): Location {

@@ -10,6 +10,7 @@ import {
 } from '@kataru/shared';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE } from '../database/database.module.js';
+import { StaffLogService } from '../staff/staff-log.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
@@ -28,13 +29,17 @@ import { CharactersService } from './characters.service.js';
 export class RecruitmentService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
+    private readonly staffLog: StaffLogService,
     private readonly characters: CharactersService,
     private readonly universes: UniversesService,
     private readonly users: UsersService,
     private readonly events: EventEmitter2,
   ) {}
 
-  private announce(ctx: UniverseContext, row: { id: string; ownerId: string }, outcome: string) {
+  private announce(ctx: UniverseContext, row: { id: string; ownerId: string; name: string }, outcome: string) {
+    if (outcome !== 'comment') {
+      void this.staffLog.record(ctx, { action: 'character.review', targetType: 'character', targetId: row.id, targetLabel: row.name, detail: { outcome } });
+    }
     const event: CharacterReviewedEvent = {
       universeId: ctx.universe.id,
       characterId: row.id,

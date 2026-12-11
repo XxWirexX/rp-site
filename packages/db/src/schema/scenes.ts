@@ -92,7 +92,8 @@ export type DiceRollJson = { formula: string; rolls: number[]; modifier: number;
  * Un post de scène.
  * - `ic` : en jeu, écrit *en tant que* un perso (`character_id`) ;
  * - `ooc` : hors jeu (HRP), dans les coulisses de la scène, au nom du joueur ;
- * - `roll` : un jet de dés, tiré par le serveur, jamais modifiable.
+ * - `roll` : un jet de dés, tiré par le serveur, jamais modifiable ;
+ * - `narration` : le staff écrit en narrateur, ou au nom d'un PNJ (`npc_name`).
  */
 export const scenePosts = pgTable(
   'scene_posts',
@@ -104,7 +105,9 @@ export const scenePosts = pgTable(
     authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
     /** `set null` : si un perso disparaît, le post reste (affiché « perso supprimé »). */
     characterId: uuid('character_id').references(() => characters.id, { onDelete: 'set null' }),
-    kind: text('kind').$type<'ic' | 'ooc' | 'roll'>().notNull(),
+    kind: text('kind').$type<'ic' | 'ooc' | 'roll' | 'narration'>().notNull(),
+    /** Narration : nom du PNJ qui parle, null pour le narrateur. */
+    npcName: text('npc_name'),
     body: text('body').notNull().default(''),
     roll: jsonb('roll').$type<DiceRollJson>(),
     /** Persos mentionnés (@Nom) dans le texte, reconnus par le serveur à l'écriture. */
