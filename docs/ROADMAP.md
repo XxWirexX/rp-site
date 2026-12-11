@@ -90,6 +90,7 @@ Aussi fait : recherche globale (persos, scènes, posts, wiki) (PR 18).
 Aussi fait : sauvegarde automatique quotidienne de la base sur le VPS, gardée 14 jours (PR 19, docs/BACKUPS.md). Copie hors du serveur à prévoir.
 Chantier UX/UI commencé (PR 20) : nouvelle navigation, barre du haut compacte, menu latéral rangé en Jouer / Communauté / Staff, barre de raccourcis en bas sur téléphone.
 PR 21 : guide du joueur (page « Comment on joue », exemples de mise en forme rendus), accueil de l'univers avec sa présentation, aides en situation (rejoindre une scène ouverte, pas encore de perso validé).
+PR 22 : écran de scène, barre de mise en forme (action, dialogue, pensée, gras, mention, dés), aperçu avant envoi, avatar du perso choisi, zone qui grandit avec le texte, largeur de lecture limitée.
 
 Reste pour le MVP, dans l'ordre prévu :
 1. Notifications par email (BullMQ + SMTP), réglables par joueur
