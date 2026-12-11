@@ -8,10 +8,12 @@ import {
   type CharacterComment,
   type ReviewDecisionInput,
 } from '@kataru/shared';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DATABASE } from '../database/database.module.js';
 import { UsersService } from '../users/users.service.js';
 import type { UniverseContext } from '../universes/universe-context.js';
 import { UniversesService } from '../universes/universes.service.js';
+import { CharacterEvents, type CharacterReviewedEvent } from './character-events.js';
 import { CharactersService } from './characters.service.js';
 
 /**
@@ -29,7 +31,19 @@ export class RecruitmentService {
     private readonly characters: CharactersService,
     private readonly universes: UniversesService,
     private readonly users: UsersService,
+    private readonly events: EventEmitter2,
   ) {}
+
+  private announce(ctx: UniverseContext, row: { id: string; ownerId: string }, outcome: string) {
+    const event: CharacterReviewedEvent = {
+      universeId: ctx.universe.id,
+      characterId: row.id,
+      ownerId: row.ownerId,
+      actorId: ctx.member.userId,
+      outcome,
+    };
+    this.events.emit(CharacterEvents.reviewed, event);
+  }
 
   /** Le joueur envoie sa fiche au staff. Elle doit alors être complète. */
   async submit(ctx: UniverseContext, id: string, message?: string): Promise<Character> {
@@ -97,6 +111,7 @@ export class RecruitmentService {
         const owner = await this.universes.getMember(ctx.universe.id, row.ownerId);
         if (owner && !owner.activeCharacterId) await this.universes.setActiveCharacter(ctx.universe.id, row.ownerId, id);
       }
+      this.announce(ctx, row, reviewStatus);
       return this.characters.get(ctx, id);
     }
 
@@ -116,6 +131,7 @@ export class RecruitmentService {
           body: comment || null,
         });
       });
+      this.announce(ctx, row, accepted ? 'changes_approved' : 'changes_rejected');
       return this.characters.get(ctx, id);
     }
 
@@ -149,6 +165,8 @@ export class RecruitmentService {
     const row = await this.characters.find(ctx, id);
     if (!this.characters.canEdit(ctx, row)) throw new NotFoundException('Perso introuvable');
     await this.db.insert(characterComments).values({ characterId: id, authorId: ctx.member.userId, kind: 'comment', body });
+    // Un commentaire du staff sur la fiche de quelqu'un d'autre : on prévient le joueur.
+    if (row.ownerId !== ctx.member.userId) this.announce(ctx, row, 'comment');
     return this.comments(ctx, id);
   }
 }

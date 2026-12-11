@@ -1,6 +1,8 @@
 import { SCENE_STATUS_LABELS, SCENE_VISIBILITY_LABELS, type Character, type Location, type Post, type PostPage } from '@kataru/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { NotificationPage } from '@kataru/shared';
+import { markRead } from '../notifications/api';
 import { CharacterAvatar } from '../characters/CharacterAvatar';
 import { fetchCharacters } from '../universe/api';
 import { fetchPosts, fetchScene, inviteToScene, removeFromScene, updateScene, type Channel } from './api';
@@ -113,6 +115,13 @@ export function SceneView({
   const scene = useQuery({ queryKey: ['scene', sceneId], queryFn: () => fetchScene(sceneId) });
   const [channel, setChannel] = useState<Channel>('story');
   const live = useSceneRealtime(sceneId, meId, isStaff);
+
+  // J'ouvre la scène : ses notifications (mentions, réponses, invitation) sont lues.
+  useEffect(() => {
+    const cached = queryClient.getQueryData<NotificationPage>(['notifications']);
+    if (cached && !cached.notifications.some((n) => !n.read && n.scene?.id === sceneId)) return;
+    void markRead({ sceneId }).then((page) => queryClient.setQueryData(['notifications'], page));
+  }, [sceneId, queryClient]);
   const leave = useMutation({
     mutationFn: (characterId: string) => removeFromScene(sceneId, characterId),
     // Après avoir quitté une scène privée, elle n'est plus lisible : la requête échoue et on affiche « Retour ».
@@ -141,7 +150,10 @@ export function SceneView({
   function onPosted(p: Post) {
     const key = ['posts', sceneId, p.kind === 'ooc' ? 'ooc' : 'story'];
     queryClient.setQueryData(key, (d: InfiniteData<PostPage, string | undefined> | undefined) => upsertPost(d, p));
-    if (p.kind !== 'ooc') void queryClient.invalidateQueries({ queryKey: ['scene', sceneId] });
+    if (p.kind !== 'ooc') {
+      void queryClient.invalidateQueries({ queryKey: ['scene', sceneId] });
+      void queryClient.invalidateQueries({ queryKey: ['scenes', 'to-reply'] });
+    }
   }
 
   return (

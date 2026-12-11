@@ -32,7 +32,7 @@ export function DevZone() {
         <h2 className="font-semibold text-red-300">Zone de dev</h2>
         <p className="text-sm text-stone-400">
           Remet ton profil à zéro pour retester Kataru comme un nouveau joueur : tes persos, leurs fiches et
-          commentaires, tes posts et les scènes que tu as ouvertes (si personne d’autre n’y a écrit) sont effacés.
+          commentaires, tes posts, tes notifications et les scènes que tu as ouvertes (si personne d’autre n’y a écrit) sont effacés.
           Ton compte, ton rôle dans l’univers, le modèle de fiche et les lieux sont gardés.
         </p>
       </header>

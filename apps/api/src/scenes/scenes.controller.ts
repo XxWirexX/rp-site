@@ -15,6 +15,11 @@ export type CreateSceneBody = z.output<typeof createSceneSchema>;
 const listQuery = z.object({
   locationId: z.uuid().optional(),
   status: z.enum(['ongoing', 'ended']).optional(),
+  /** ?mine=true : seulement les scènes où j'ai un perso. */
+  mine: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
 });
 
 @Controller('scenes')
@@ -26,6 +31,17 @@ export class ScenesController {
   @Get()
   list(@Universe() ctx: UniverseContext, @Query(new ZodValidationPipe(listQuery)) query: z.infer<typeof listQuery>): Promise<Scene[]> {
     return this.scenes.list(ctx, query);
+  }
+
+  /**
+   * GET /api/scenes/to-reply : les scènes où c'est à moi d'écrire.
+   * Concept Nest : les routes sont essayées dans l'ordre de déclaration ;
+   * celle-ci doit donc venir avant `:id`, sinon « to-reply » serait pris pour
+   * un id (et refusé par ParseUUIDPipe).
+   */
+  @Get('to-reply')
+  toReply(@Universe() ctx: UniverseContext): Promise<Scene[]> {
+    return this.scenes.toReply(ctx);
   }
 
   @Get(':id')

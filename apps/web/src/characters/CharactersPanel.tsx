@@ -16,7 +16,7 @@ import { CommentThread } from './CommentThread';
 import { ReviewActions } from './ReviewActions';
 import { SheetView } from './SheetView';
 
-type Mode = { kind: 'list' } | { kind: 'view'; id: string } | { kind: 'edit'; id: string } | { kind: 'new' };
+export type Mode = { kind: 'list' } | { kind: 'view'; id: string } | { kind: 'edit'; id: string } | { kind: 'new' };
 export type Scope = 'mine' | 'all' | 'queue';
 
 const fetchers = { mine: fetchMyCharacters, all: fetchCharacters, queue: fetchReviewQueue };
@@ -58,10 +58,10 @@ function ReviewBanner({ c }: { c: Character }) {
  * « Mes persos », l'annuaire, ou la file de validation du staff :
  * une liste, la fiche d'un perso, et son formulaire.
  */
-export function CharactersPanel({ view, scope, meId }: { view: UniverseView; scope: Scope; meId: string }) {
+export function CharactersPanel({ view, scope, meId, initial }: { view: UniverseView; scope: Scope; meId: string; initial?: Mode }) {
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['characters', scope], queryFn: fetchers[scope] });
-  const [mode, setMode] = useState<Mode>({ kind: 'list' });
+  const [mode, setMode] = useState<Mode>(initial ?? { kind: 'list' });
   // Garde le perso ouvert même s'il sort de la liste (ex. validé, il quitte la file).
   const [opened, setOpened] = useState<Character | null>(null);
   const { universe, myRole } = view;

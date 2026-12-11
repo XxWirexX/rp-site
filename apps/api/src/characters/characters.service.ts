@@ -269,6 +269,14 @@ export class CharactersService {
     return c;
   }
 
+  /** Les persos qu'on peut mentionner (@Nom) : validés et actifs. */
+  async mentionable(universeId: string): Promise<Array<{ id: string; name: string; ownerId: string }>> {
+    return this.db
+      .select({ id: characters.id, name: characters.name, ownerId: characters.ownerId })
+      .from(characters)
+      .where(and(eq(characters.universeId, universeId), eq(characters.reviewStatus, 'approved'), eq(characters.status, 'active')));
+  }
+
   /** Nom, avatar et couleur de plusieurs persos, pour les afficher dans une scène. */
   async briefs(universeId: string, ids: string[]): Promise<Map<string, CharacterBrief>> {
     const unique = [...new Set(ids)];

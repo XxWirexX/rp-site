@@ -1,13 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { and, eq, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
-import { characters, scenePosts, scenes, universeMembers, type Database } from '@kataru/db';
+import { characters, notifications, scenePosts, scenes, universeMembers, type Database } from '@kataru/db';
 import type { DevResetResult } from '@kataru/shared';
 import { DATABASE } from '../database/database.module.js';
-
-/** Émis après un reset, pour que d'autres modules effacent leur part (notifications…). */
-export const USER_RESET = 'dev.user-reset';
-export type UserResetEvent = { userId: string };
 
 /**
  * Remet un joueur dans l'état d'un nouveau venu, en gardant son compte.
@@ -22,13 +17,10 @@ export type UserResetEvent = { userId: string };
  */
 @Injectable()
 export class DevService {
-  constructor(
-    @Inject(DATABASE) private readonly db: Database,
-    private readonly events: EventEmitter2,
-  ) {}
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
 
   async resetUser(userId: string): Promise<DevResetResult> {
-    const result = await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       // 1. Mes posts (IC, HRP, dés), partout. On note les scènes touchées pour
       //    recalculer leur date de dernier post.
       const posts = await tx
@@ -66,7 +58,11 @@ export class DevService {
         .set({ activeCharacterId: null })
         .where(eq(universeMembers.userId, userId));
 
-      // 5. Les scènes des autres où j'avais écrit : leur « dernier post »
+      // 5. Toutes mes notifications (celles des autres qui pointaient vers mes
+      //    posts ou persos sont déjà parties en cascade).
+      await tx.delete(notifications).where(eq(notifications.userId, userId));
+
+      // 6. Les scènes des autres où j'avais écrit : leur « dernier post »
       //    redevient le dernier qui reste (hors HRP, comme dans PostsService).
       const deletedIds = new Set(deletedScenes.map((s) => s.id));
       const touched = [...new Set(posts.map((p) => p.sceneId))].filter((id) => !deletedIds.has(id));
@@ -83,11 +79,5 @@ export class DevService {
 
       return { characters: deletedCharacters.length, scenes: deletedScenes.length, posts: posts.length };
     });
-
-    // Concept Nest : l'EventEmitter (déjà utilisé par les scènes). Le module
-    // notifications pourra écouter cet événement avec @OnEvent(USER_RESET)
-    // pour effacer mes notifications, sans que DevModule le connaisse.
-    await this.events.emitAsync(USER_RESET, { userId } satisfies UserResetEvent);
-    return result;
   }
 }
